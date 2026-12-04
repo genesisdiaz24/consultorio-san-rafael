@@ -1,0 +1,177 @@
+<%- include('../partials/header') %>
+
+<%
+  const RESULTADOS = {
+    EXITO: { texto: 'Éxito', clase: 'bg-success-subtle text-success border border-success' },
+    RECHAZADO: { texto: 'Rechazado', clase: 'bg-warning-subtle text-warning-emphasis border border-warning' },
+    DENEGADO: { texto: 'Denegado', clase: 'bg-danger-subtle text-danger border border-danger' },
+    ERROR: { texto: 'Error', clase: 'bg-danger text-white' },
+  };
+  const ROLES = { FARMACIA: 'Farmacéutico', ADMINISTRADOR: 'Administrador', MEDICO: 'Médico', SECRETARIA: 'Secretaría', RECEPCION: 'Recepción' };
+  const enlace = (p) => `/auditoria?${qs ? qs + '&' : ''}pagina=${p}`;
+%>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
+  <div>
+    <h1 class="h3 fw-bold text-dark mb-1"><i class="bi bi-fingerprint text-teal me-2"></i>Trazabilidad del sistema</h1>
+    <p class="text-muted mb-0">Quién hizo qué, cuándo, desde dónde y con qué resultado. La bitácora no se puede modificar ni borrar.</p>
+  </div>
+  <div class="d-flex gap-2 d-print-none">
+    <a href="/auditoria/csv<%= qs ? '?' + qs : '' %>" class="btn btn-outline-success fw-semibold"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar Excel (CSV)</a>
+    <button type="button" class="btn btn-outline-secondary fw-semibold" onclick="window.print()"><i class="bi bi-printer me-1"></i>Imprimir / PDF</button>
+  </div>
+</div>
+
+<!-- Resumen de seguridad -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="card card-stat border-0 shadow-sm border-start border-4 border-teal h-100"><div class="card-body p-3">
+      <span class="text-muted text-uppercase fs-8 fw-semibold">Eventos de hoy</span>
+      <h2 class="fw-bold mb-0 text-dark"><%= resumen.hoy %></h2>
+    </div></div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <a class="text-decoration-none" href="/auditoria?modulo=Acceso&resultado=RECHAZADO">
+    <div class="card card-stat border-0 shadow-sm border-start border-4 border-warning h-100"><div class="card-body p-3">
+      <span class="text-muted text-uppercase fs-8 fw-semibold">Accesos fallidos (24 h)</span>
+      <h2 class="fw-bold mb-0 text-dark"><%= resumen.fallidos_24h %></h2>
+    </div></div></a>
+  </div>
+  <div class="col-6 col-xl-3">
+    <a class="text-decoration-none" href="/auditoria?accion=ACCESO_DENEGADO">
+    <div class="card card-stat border-0 shadow-sm border-start border-4 border-danger h-100"><div class="card-body p-3">
+      <span class="text-muted text-uppercase fs-8 fw-semibold">Accesos denegados (24 h)</span>
+      <h2 class="fw-bold mb-0 text-dark"><%= resumen.denegados_24h %></h2>
+    </div></div></a>
+  </div>
+  <div class="col-6 col-xl-3">
+    <a class="text-decoration-none" href="/usuarios">
+    <div class="card card-stat border-0 shadow-sm border-start border-4 border-success h-100"><div class="card-body p-3">
+      <span class="text-muted text-uppercase fs-8 fw-semibold">Usuarios con 2 pasos</span>
+      <h2 class="fw-bold mb-0 text-dark"><%= dosPasos.activos %> <small class="fs-6 text-muted fw-normal">de <%= dosPasos.total %></small></h2>
+    </div></div></a>
+  </div>
+</div>
+
+<!-- Filtros -->
+<form method="GET" action="/auditoria" class="card border-0 shadow-sm mb-4 d-print-none">
+  <div class="card-body p-3 row g-2 align-items-end">
+    <div class="col-6 col-md-3 col-xl-2">
+      <label for="a_desde" class="form-label fs-8 text-uppercase fw-semibold text-muted mb-1">Desde</label>
+      <input type="date" id="a_desde" name="desde" value="<%= filtros.desde %>" class="form-control form-control-sm">
+    </div>
+    <div class="col-6 col-md-3 col-xl-2">
+      <label for="a_hasta" class="form-label fs-8 text-uppercase fw-semibold text-muted mb-1">Hasta</label>
+      <input type="date" id="a_hasta" name="hasta" value="<%= filtros.hasta %>" class="form-control form-control-sm">
+    </div>
+    <div class="col-6 col-md-3 col-xl-2">
+      <label for="a_usuario" class="form-label fs-8 text-uppercase fw-semibold text-muted mb-1">Usuario</label>
+      <select id="a_usuario" name="usuario_id" class="form-select form-select-sm">
+        <option value="">Todos</option>
+        <% usuarios.forEach(function(u) { %><option value="<%= u.id %>" <%= String(u.id) === filtros.usuario_id ? 'selected' : '' %>><%= u.nombre %></option><% }); %>
+      </select>
+    </div>
+    <div class="col-6 col-md-3 col-xl-2">
+      <label for="a_modulo" class="form-label fs-8 text-uppercase fw-semibold text-muted mb-1">Módulo</label>
+      <select id="a_modulo" name="modulo" class="form-select form-select-sm">
+        <option value="">Todos</option>
+        <% modulos.forEach(function(m) { %><option value="<%= m %>" <%= m === filtros.modulo ? 'selected' : '' %>><%= m %></option><% }); %>
+      </select>
+    </div>
+    <div class="col-6 col-md-3 col-xl-2">
+      <label for="a_accion" class="form-label fs-8 text-uppercase fw-semibold text-muted mb-1">Acción</label>
+      <select id="a_accion" name="accion" class="form-select form-select-sm">
+        <option value="">Todas</option>
+        <% Object.entries(acciones).forEach(function([clave, texto]) { %><option value="<%= clave %>" <%= clave === filtros.accion ? 'selected' : '' %>><%= texto %></option><% }); %>
+      </select>
+    </div>
+    <div class="col-6 col-md-3 col-xl-2">
+      <label for="a_resultado" class="form-label fs-8 text-uppercase fw-semibold text-muted mb-1">Resultado</label>
+      <select id="a_resultado" name="resultado" class="form-select form-select-sm">
+        <option value="">Todos</option>
+        <% Object.entries(RESULTADOS).forEach(function([clave, r]) { %><option value="<%= clave %>" <%= clave === filtros.resultado ? 'selected' : '' %>><%= r.texto %></option><% }); %>
+      </select>
+    </div>
+    <div class="col-12 col-md-6 col-xl-4">
+      <label for="a_texto" class="form-label fs-8 text-uppercase fw-semibold text-muted mb-1">Buscar</label>
+      <input type="search" id="a_texto" name="texto" value="<%= filtros.texto %>" class="form-control form-control-sm" placeholder="Descripción, usuario, IP o ruta...">
+    </div>
+    <% if (filtros.entidad) { %>
+      <input type="hidden" name="entidad" value="<%= filtros.entidad %>">
+      <input type="hidden" name="entidad_id" value="<%= filtros.entidad_id %>">
+      <div class="col-12 col-md-6 col-xl-4">
+        <span class="badge bg-teal-subtle text-teal border border-teal py-2 px-3 fs-7"><i class="bi bi-funnel me-1"></i>Registro: <%= filtros.entidad %> #<%= filtros.entidad_id %></span>
+      </div>
+    <% } %>
+    <div class="col-12 col-md-auto d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-teal fw-semibold"><i class="bi bi-funnel me-1"></i>Aplicar</button>
+      <a href="/auditoria" class="btn btn-sm btn-outline-secondary">Limpiar</a>
+    </div>
+  </div>
+</form>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white border-0 pt-3 d-flex justify-content-between align-items-center">
+    <span class="fw-semibold text-dark"><%= total %> evento(s)</span>
+    <% if (paginas > 1) { %><small class="text-muted">Página <%= pagina %> de <%= paginas %></small><% } %>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover table-sm align-middle mb-0">
+        <thead class="table-light fs-8 text-uppercase">
+          <tr>
+            <th class="px-3 text-nowrap">Fecha y hora</th>
+            <th>Usuario</th>
+            <th>Acción</th>
+            <th>Descripción</th>
+            <th class="text-center">Resultado</th>
+            <th class="text-nowrap">IP</th>
+          </tr>
+        </thead>
+        <tbody class="fs-7">
+          <% if (eventos.length === 0) { %>
+            <tr><td colspan="6" class="text-center py-5 text-muted"><i class="bi bi-fingerprint fs-1 d-block mb-2 text-teal-light"></i>No hay eventos con esos filtros.</td></tr>
+          <% } %>
+          <% eventos.forEach(function(e) { const r = RESULTADOS[e.resultado] || RESULTADOS.EXITO; %>
+            <tr>
+              <td class="px-3 text-nowrap">
+                <span class="fw-semibold text-dark"><%= formatoFecha(e.fecha_iso + 'T12:00:00') %></span>
+                <small class="d-block text-muted font-monospace"><%= e.hora %></small>
+              </td>
+              <td>
+                <% if (e.usuario_nombre) { %>
+                  <div class="fw-semibold text-dark text-nowrap"><%= e.usuario_nombre %></div>
+                  <small class="text-muted"><%= ROLES[e.rol] || e.rol || '' %></small>
+                <% } else { %>
+                  <small class="text-muted fst-italic">Sin sesión</small>
+                <% } %>
+              </td>
+              <td>
+                <span class="badge bg-light text-dark border text-nowrap"><%= acciones[e.accion] || e.accion %></span>
+                <small class="d-block text-muted"><%= e.modulo %></small>
+              </td>
+              <td>
+                <div class="text-dark"><%= e.descripcion %></div>
+                <% if (e.entidad && e.entidad_id) { %>
+                  <a class="fs-8 text-teal text-decoration-none" href="/auditoria?entidad=<%= e.entidad %>&entidad_id=<%= e.entidad_id %>" title="Ver toda la trazabilidad de este registro">
+                    <i class="bi bi-diagram-3 me-1"></i><%= e.entidad %> #<%= e.entidad_id %>
+                  </a>
+                <% } %>
+              </td>
+              <td class="text-center"><span class="badge <%= r.clase %>"><%= r.texto %></span></td>
+              <td class="font-monospace fs-8 text-secondary text-nowrap" title="<%= e.agente %>"><%= e.ip %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <% if (paginas > 1) { %>
+    <div class="card-footer bg-white border-0 d-flex justify-content-between d-print-none">
+      <a class="btn btn-sm btn-outline-secondary <%= pagina <= 1 ? 'disabled' : '' %>" href="<%= enlace(pagina - 1) %>"><i class="bi bi-chevron-left"></i> Anterior</a>
+      <a class="btn btn-sm btn-outline-secondary <%= pagina >= paginas ? 'disabled' : '' %>" href="<%= enlace(pagina + 1) %>">Siguiente <i class="bi bi-chevron-right"></i></a>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/footer') %>

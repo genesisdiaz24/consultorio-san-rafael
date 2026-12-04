@@ -161,6 +161,10 @@ app.use((req, res, next) => {
   next();
 });
 
+// 9.1 Trazabilidad: registra automáticamente las acciones que modifican datos, la consulta de
+// información clínica y los accesos denegados (el login y la verificación en 2 pasos se registran en su controlador)
+app.use(require('./services/auditoriaService').middleware);
+
 // 10. Rutas Públicas de Autenticación y Receptor de Webhooks Firmados de PayPal
 const authRoutes = require('./routes/authRoutes');
 const paypalController = require('./controllers/paypalController');
@@ -181,6 +185,8 @@ const arsRoutes = require('./routes/arsRoutes');
 const ecfRoutes = require('./routes/ecfRoutes');
 const paypalRoutes = require('./routes/paypalRoutes');
 const reporteRoutes = require('./routes/reporteRoutes');
+const cuentaRoutes = require('./routes/cuentaRoutes');
+const auditoriaRoutes = require('./routes/auditoriaRoutes');
 
 app.use('/', indexRoutes);
 app.use('/usuarios', usuarioRoutes);
@@ -192,6 +198,8 @@ app.use('/ars', arsRoutes);
 app.use('/ecf', ecfRoutes);
 app.use('/pagos/paypal', paypalRoutes);
 app.use('/reportes', reporteRoutes);
+app.use('/cuenta', cuentaRoutes);
+app.use('/auditoria', auditoriaRoutes);
 
 // 13. Manejo de Ruta No Encontrada (404)
 app.use((req, res) => {

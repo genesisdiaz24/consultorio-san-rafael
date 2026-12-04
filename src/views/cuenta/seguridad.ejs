@@ -1,0 +1,80 @@
+<%- include('../partials/header') %>
+
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <div class="mb-4">
+      <h1 class="h3 fw-bold text-dark mb-1"><i class="bi bi-shield-lock text-teal me-2"></i>Seguridad de la cuenta</h1>
+      <p class="text-muted mb-0"><%= cuenta.nombre %> &bull; usuario <span class="font-monospace"><%= cuenta.usuario %></span></p>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h5 class="fw-bold mb-0 text-dark"><i class="bi bi-phone text-teal me-2"></i>Verificación en 2 pasos</h5>
+        <% if (cuenta.totp_activo) { %>
+          <span class="badge bg-success-subtle text-success border border-success"><i class="bi bi-check-circle-fill me-1"></i>Activada</span>
+        <% } else { %>
+          <span class="badge bg-light text-secondary border">Desactivada</span>
+        <% } %>
+      </div>
+      <div class="card-body p-4 pt-1">
+        <p class="text-secondary fs-7">
+          Además de la contraseña, al iniciar sesión se pedirá un código de 6 dígitos que genera la aplicación
+          <strong>Google Authenticator</strong> (o Microsoft Authenticator, Authy u otra compatible) en su teléfono.
+          Así, aunque alguien conozca su contraseña, no podrá entrar sin su teléfono.
+        </p>
+
+        <% if (!cuenta.totp_activo) { %>
+          <form action="/cuenta/seguridad/2fa/iniciar" method="POST">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button type="submit" class="btn btn-teal fw-semibold shadow-sm">
+              <i class="bi bi-shield-plus me-1"></i> Activar verificación en 2 pasos
+            </button>
+          </form>
+        <% } else { %>
+          <div class="row g-3 fs-7 mb-3">
+            <div class="col-12 col-sm-6">
+              <span class="text-muted text-uppercase fs-8 fw-semibold d-block">Activada desde</span>
+              <strong class="text-dark"><%= formatoFechaHora(cuenta.totp_activado_en) %></strong>
+            </div>
+            <div class="col-12 col-sm-6">
+              <span class="text-muted text-uppercase fs-8 fw-semibold d-block">Códigos de respaldo disponibles</span>
+              <strong class="<%= Number(cuenta.respaldos_restantes) <= 2 ? 'text-danger' : 'text-dark' %>"><%= cuenta.respaldos_restantes %> de 8</strong>
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-12 col-md-6">
+              <form action="/cuenta/seguridad/2fa/codigos" method="POST" class="p-3 rounded-3 bg-light border h-100">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <h6 class="fw-bold text-dark mb-1">Nuevos códigos de respaldo</h6>
+                <p class="fs-8 text-muted mb-2">Los códigos anteriores dejarán de servir.</p>
+                <label for="codigoRegenerar" class="form-label fs-8 fw-semibold mb-1">Código actual de la aplicación</label>
+                <input type="text" id="codigoRegenerar" name="codigo" class="form-control form-control-sm font-monospace mb-2" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required autocomplete="one-time-code">
+                <button type="submit" class="btn btn-sm btn-outline-teal fw-semibold"><i class="bi bi-arrow-repeat me-1"></i>Generar códigos</button>
+              </form>
+            </div>
+            <div class="col-12 col-md-6">
+              <form action="/cuenta/seguridad/2fa/desactivar" method="POST" class="p-3 rounded-3 border border-danger-subtle h-100">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <h6 class="fw-bold text-danger mb-1">Desactivar</h6>
+                <p class="fs-8 text-muted mb-2">Su cuenta volverá a pedir solo la contraseña.</p>
+                <label for="claveDesactivar" class="form-label fs-8 fw-semibold mb-1">Contraseña</label>
+                <input type="password" id="claveDesactivar" name="contrasena" class="form-control form-control-sm mb-2" required autocomplete="current-password">
+                <label for="codigoDesactivar" class="form-label fs-8 fw-semibold mb-1">Código de la aplicación o de respaldo</label>
+                <input type="text" id="codigoDesactivar" name="codigo" class="form-control form-control-sm font-monospace mb-2" maxlength="9" placeholder="000000" required autocomplete="one-time-code">
+                <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold"><i class="bi bi-shield-x me-1"></i>Desactivar</button>
+              </form>
+            </div>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="alert alert-light border fs-8 text-secondary">
+      <i class="bi bi-info-circle text-teal me-1"></i>
+      ¿Perdió el teléfono y los códigos de respaldo? Pida al administrador que restablezca su verificación en 2 pasos desde <strong>Usuarios</strong>.
+    </div>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

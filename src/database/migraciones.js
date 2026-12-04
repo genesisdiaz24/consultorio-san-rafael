@@ -237,6 +237,52 @@ const MIGRACIONES = [
        WHERE lote IS NULL OR TRIM(lote) = '' OR UPPER(lote) LIKE '%AGOTADO%';
     `,
   },
+  {
+    nombre: '2026-12-trazabilidad-y-2fa',
+    sql: `
+      -- Verificación en 2 pasos (TOTP / Google Authenticator), opcional por usuario
+      ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS totp_secreto TEXT;                 -- clave cifrada (AES-256-GCM)
+      ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS totp_activo BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS totp_activado_en TIMESTAMP;
+      ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS totp_ultimo_paso BIGINT;            -- evita reutilizar un código
+      ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS totp_codigos_respaldo JSONB NOT NULL DEFAULT '[]'::jsonb; -- solo hashes
+
+      -- Trazabilidad: quién hizo qué, cuándo, desde dónde y con qué resultado
+      CREATE TABLE IF NOT EXISTS auditoria (
+        id BIGSERIAL PRIMARY KEY,
+        fecha TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        -- Sin ON DELETE: un usuario con historial no se puede borrar (en el sistema se desactiva)
+        usuario_id INTEGER REFERENCES usuarios(id),
+        usuario_nombre VARCHAR(150),
+        rol VARCHAR(30),
+        accion VARCHAR(40) NOT NULL,
+        modulo VARCHAR(40) NOT NULL,
+        descripcion TEXT NOT NULL,
+        entidad VARCHAR(40),
+        entidad_id VARCHAR(60),
+        resultado VARCHAR(20) NOT NULL DEFAULT 'EXITO' CHECK (resultado IN ('EXITO', 'RECHAZADO', 'DENEGADO', 'ERROR')),
+        metodo VARCHAR(10),
+        ruta TEXT,
+        estado_http INTEGER,
+        ip VARCHAR(64),
+        agente TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_auditoria_fecha ON auditoria(fecha DESC);
+      CREATE INDEX IF NOT EXISTS idx_auditoria_usuario ON auditoria(usuario_id, fecha DESC);
+      CREATE INDEX IF NOT EXISTS idx_auditoria_modulo ON auditoria(modulo, fecha DESC);
+      CREATE INDEX IF NOT EXISTS idx_auditoria_entidad ON auditoria(entidad, entidad_id);
+
+      -- Bitácora inalterable: no se puede modificar ni borrar un registro de trazabilidad
+      CREATE OR REPLACE FUNCTION auditoria_inmutable() RETURNS trigger AS $fn$
+      BEGIN
+        RAISE EXCEPTION 'La bitácora de trazabilidad no se puede modificar ni borrar' USING ERRCODE = 'insufficient_privilege';
+      END
+      $fn$ LANGUAGE plpgsql;
+      DROP TRIGGER IF EXISTS trg_auditoria_inmutable ON auditoria;
+      CREATE TRIGGER trg_auditoria_inmutable BEFORE UPDATE OR DELETE ON auditoria
+        FOR EACH ROW EXECUTE FUNCTION auditoria_inmutable();
+    `,
+  },
 ];
 
 async function ejecutarMigraciones() {

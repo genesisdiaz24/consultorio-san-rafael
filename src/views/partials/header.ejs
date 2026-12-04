@@ -182,6 +182,15 @@
             </a>
           </li>
 
+          <!-- 6. TRAZABILIDAD (solo Administrador) -->
+          <% if (usuario.rol === 'ADMINISTRADOR') { %>
+            <li class="nav-item">
+              <a class="nav-link <%= ruta.startsWith('/auditoria') ? 'active fw-semibold' : '' %>" href="/auditoria">
+                <i class="bi bi-fingerprint me-1"></i> Trazabilidad
+              </a>
+            </li>
+          <% } %>
+
         </ul>
 
         <!-- Perfil del Usuario Conectado y Botón Cerrar Sesión -->
@@ -194,6 +203,9 @@
               </span>
             </small>
           </div>
+          <a href="/cuenta/seguridad" class="btn btn-sm <%= ruta.startsWith('/cuenta') ? 'btn-light' : 'btn-outline-light' %> d-flex align-items-center gap-1" title="Seguridad de la cuenta y verificación en 2 pasos">
+            <i class="bi bi-shield-lock"></i><span class="d-lg-none d-xl-inline">Seguridad</span>
+          </a>
           <form action="/logout" method="POST" class="d-inline mb-0">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <button type="submit" class="btn btn-sm btn-outline-light d-flex align-items-center gap-1" title="Cerrar sesión">

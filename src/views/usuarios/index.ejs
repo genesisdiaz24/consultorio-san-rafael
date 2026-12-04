@@ -23,6 +23,7 @@
             <th>Correo Electrónico</th>
             <th>Rol de Acceso</th>
             <th class="text-center">Estado</th>
+            <th class="text-center text-nowrap">Verificación 2 pasos</th>
             <th class="text-end">Acciones</th>
           </tr>
         </thead>
@@ -67,8 +68,24 @@
                     <span class="badge bg-danger-subtle text-danger border border-danger">Inactivo</span>
                   <% } %>
                 </td>
+                <td class="text-center">
+                  <% if (u.totp_activo) { %>
+                    <span class="badge bg-success-subtle text-success border border-success"><i class="bi bi-phone me-1"></i>Activada</span>
+                  <% } else { %>
+                    <span class="badge bg-light text-secondary border">No activada</span>
+                  <% } %>
+                </td>
                 <td class="text-end">
                   <% if (usuarioActual && usuarioActual.id !== u.id) { %>
+                    <% if (u.totp_activo) { %>
+                      <form action="/usuarios/<%= u.id %>/2fa/restablecer" method="POST" class="d-inline"
+                            data-mensaje="¿Restablecer la verificación en 2 pasos de <%= u.nombre %>? Podrá entrar solo con su contraseña hasta que la active de nuevo."
+                            onsubmit="return confirm(this.dataset.mensaje);">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary" title="Si el usuario perdió su teléfono">
+                          <i class="bi bi-phone-flip me-1"></i>Restablecer 2 pasos
+                        </button>
+                      </form>
+                    <% } %>
                     <form action="/usuarios/<%= u.id %>/estado" method="POST" class="d-inline">
                       <button type="submit" class="btn btn-sm <%= u.activo ? 'btn-outline-danger' : 'btn-outline-success' %>" title="<%= u.activo ? 'Desactivar usuario' : 'Activar usuario' %>">
                         <i class="bi <%= u.activo ? 'bi-person-x' : 'bi-person-check' %> me-1"></i>

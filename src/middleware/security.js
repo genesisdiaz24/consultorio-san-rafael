@@ -94,6 +94,20 @@ const passwordResetLimiter = rateLimit({
   },
 });
 
+// 4.1 Limitador de intentos del código de verificación en 2 pasos (además del máximo de 5 por inicio de sesión)
+const verificacion2faLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  skip: () => process.env.NODE_ENV === 'test',
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    if (req.session) delete req.session.verificacion2fa;
+    req.flash('error', 'Demasiados intentos de verificación. Espere 15 minutos e inicie sesión de nuevo.');
+    res.redirect('/login');
+  },
+});
+
 // Extraer cookie específica del encabezado Cookie
 function obtenerCookie(req, nombre) {
   const raw = req.headers?.cookie;
@@ -189,5 +203,6 @@ module.exports = {
   corsConfig,
   loginLimiter,
   passwordResetLimiter,
+  verificacion2faLimiter,
   csrfMiddleware,
 };

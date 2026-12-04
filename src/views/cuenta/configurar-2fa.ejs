@@ -1,0 +1,51 @@
+<%- include('../partials/header') %>
+
+<div class="row justify-content-center">
+  <div class="col-12 col-lg-8">
+    <div class="mb-4">
+      <h1 class="h3 fw-bold text-dark mb-1"><i class="bi bi-shield-plus text-teal me-2"></i>Activar verificación en 2 pasos</h1>
+      <p class="text-muted mb-0">Tres pasos. La verificación se activa solo cuando confirme el código.</p>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-body p-4">
+        <div class="row g-4 align-items-center">
+          <div class="col-12 col-md-7">
+            <h6 class="fw-bold text-dark"><span class="badge bg-teal me-2">1</span>Instale la aplicación</h6>
+            <p class="fs-7 text-secondary">
+              En su teléfono, instale <strong>Google Authenticator</strong> desde Google Play o App Store
+              (también sirven Microsoft Authenticator o Authy).
+            </p>
+
+            <h6 class="fw-bold text-dark mt-3"><span class="badge bg-teal me-2">2</span>Escanee el código QR</h6>
+            <p class="fs-7 text-secondary mb-2">En la aplicación pulse <strong>+</strong> &rarr; <strong>Escanear un código QR</strong>.</p>
+            <p class="fs-8 text-muted mb-1">¿No puede escanear? Elija "Ingresar una clave de configuración" y escriba:</p>
+            <div class="p-2 rounded-3 bg-light border font-monospace fw-bold text-dark fs-7 text-break" id="claveManual"><%= claveManual %></div>
+            <p class="fs-8 text-muted mt-1 mb-0">Cuenta: <strong><%= emisor %> (<%= cuenta %>)</strong> &bull; Tipo: basada en tiempo</p>
+          </div>
+          <div class="col-12 col-md-5 text-center">
+            <img src="<%= qr %>" alt="Código QR para Google Authenticator" width="220" height="220" class="border rounded-3 p-2 bg-white shadow-sm" id="qr2fa">
+          </div>
+        </div>
+
+        <hr class="my-4">
+
+        <h6 class="fw-bold text-dark"><span class="badge bg-teal me-2">3</span>Escriba el código que muestra la aplicación</h6>
+        <form action="/cuenta/seguridad/2fa/confirmar" method="POST" class="row g-2 align-items-end" autocomplete="off">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="col-12 col-sm-6 col-md-4">
+            <label for="codigoConfirmar" class="form-label fs-8 fw-semibold text-muted mb-1">Código de 6 dígitos</label>
+            <input type="text" id="codigoConfirmar" name="codigo" class="form-control form-control-lg text-center font-monospace fw-bold"
+                   inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required autofocus autocomplete="one-time-code" style="letter-spacing: 0.4em;">
+          </div>
+          <div class="col-12 col-sm-6 col-md-8 d-flex gap-2">
+            <button type="submit" class="btn btn-teal fw-semibold"><i class="bi bi-check2-circle me-1"></i>Confirmar y activar</button>
+            <a href="/cuenta/seguridad" class="btn btn-outline-secondary">Cancelar</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

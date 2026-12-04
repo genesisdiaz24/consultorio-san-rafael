@@ -5,7 +5,7 @@ const { hashPassword } = require('../utils/auth');
 exports.listar = async (req, res, next) => {
   try {
     const { rows: usuarios } = await db.query(
-      `SELECT id, nombre, usuario, correo, rol, activo, created_at FROM usuarios ORDER BY nombre ASC`
+      `SELECT id, nombre, usuario, correo, rol, activo, created_at, totp_activo FROM usuarios ORDER BY nombre ASC`
     );
 
     res.render('usuarios/index', {
@@ -93,6 +93,32 @@ exports.cambiarEstado = async (req, res, next) => {
     await db.query(`UPDATE usuarios SET activo = $1 WHERE id = $2`, [nuevoEstado, id]);
 
     req.flash('info', `Estado del usuario actualizado a: ${nuevoEstado ? 'Activo' : 'Inactivo'}.`);
+    res.redirect('/usuarios');
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Restablecer la verificación en 2 pasos de otro usuario (perdió el teléfono y los códigos de respaldo).
+// Queda registrado en la trazabilidad por el middleware de auditoría.
+exports.restablecer2fa = async (req, res, next) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (id === req.session.usuario.id) {
+      req.flash('error', 'Su propia verificación en 2 pasos se gestiona desde "Seguridad de la cuenta".');
+      return res.redirect('/usuarios');
+    }
+    const { rows } = await db.query(
+      `UPDATE usuarios SET totp_activo = false, totp_secreto = NULL, totp_activado_en = NULL,
+              totp_ultimo_paso = NULL, totp_codigos_respaldo = '[]'::jsonb
+        WHERE id = $1 AND totp_activo = true RETURNING nombre`,
+      [id]
+    );
+    if (rows.length === 0) {
+      req.flash('error', 'El usuario no tiene la verificación en 2 pasos activada.');
+      return res.redirect('/usuarios');
+    }
+    req.flash('success', `Se restableció la verificación en 2 pasos de ${rows[0].nombre}. Podrá activarla de nuevo desde su cuenta.`);
     res.redirect('/usuarios');
   } catch (error) {
     next(error);

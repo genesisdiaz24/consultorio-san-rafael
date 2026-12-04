@@ -2,11 +2,15 @@ const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/authController');
 const { yaAutenticado, requiereAutenticacion } = require('../middleware/auth');
-const { loginLimiter, passwordResetLimiter } = require('../middleware/security');
+const { loginLimiter, passwordResetLimiter, verificacion2faLimiter } = require('../middleware/security');
 
 // 1. Inicio y Cierre de Sesión
 router.get('/login', yaAutenticado, authController.formularioLogin);
 router.post('/login', yaAutenticado, loginLimiter, authController.iniciarSesion);
+
+// 1.1 Verificación en 2 pasos (código de Google Authenticator u otra app TOTP)
+router.get('/login/verificacion', yaAutenticado, authController.formularioVerificacion);
+router.post('/login/verificacion', yaAutenticado, verificacion2faLimiter, authController.procesarVerificacion);
 router.get('/logout', authController.cerrarSesion);
 router.post('/logout', authController.cerrarSesion);
 

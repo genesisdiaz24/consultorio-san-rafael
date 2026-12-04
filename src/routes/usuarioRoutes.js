@@ -10,5 +10,6 @@ router.get('/', usuarioController.listar);
 router.get('/nuevo', usuarioController.formularioCrear);
 router.post('/', usuarioController.crear);
 router.post('/:id/estado', usuarioController.cambiarEstado);
+router.post('/:id/2fa/restablecer', usuarioController.restablecer2fa);
 
 module.exports = router;
