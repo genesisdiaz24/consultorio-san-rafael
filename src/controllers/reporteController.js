@@ -3,6 +3,7 @@
  * Listado de reportes por módulo, visualización con filtros/totales/gráfico y exportación CSV.
  */
 const db = require('../config/db');
+const { formatearEspera } = require('../utils/espera');
 const { MODULOS, REPORTES, POR_ID, puedeVer } = require('../reportes/catalogo');
 
 const MAX_FILAS = 5000;
@@ -220,9 +221,19 @@ exports.csv = async (req, res, next) => {
     const { valores } = await prepararFiltros(reporte, req.query);
     const filas = await ejecutar(reporte, valores);
 
-    const lineas = [reporte.columnas.map((c) => celdaCsv(c.etiqueta)).join(',')];
+    // Tiempos (espera/diferencia): texto legible ("1 h 25 min") y además una columna con los minutos totales
+    const esMinutos = (c) => c.tipo === 'espera' || c.tipo === 'diferencia';
+    const encabezado = reporte.columnas.flatMap((c) => (esMinutos(c) ? [c.etiqueta, `${c.etiqueta} (minutos totales)`] : [c.etiqueta]));
+    const lineas = [encabezado.map(celdaCsv).join(',')];
     for (const fila of filas) {
-      lineas.push(reporte.columnas.map((c) => celdaCsv(valorCsv(fila[c.clave], c.tipo))).join(','));
+      lineas.push(reporte.columnas.flatMap((c) => {
+        const v = fila[c.clave];
+        if (!esMinutos(c)) return [valorCsv(v, c.tipo)];
+        const vacio = v === null || v === undefined;
+        const n = Math.round(Number(v));
+        const texto = c.tipo === 'espera' ? formatearEspera(n) : (n === 0 ? 'a tiempo' : `${formatearEspera(Math.abs(n))} ${n > 0 ? 'tarde' : 'antes'}`);
+        return [vacio ? '' : texto, vacio ? '' : String(n)];
+      }).map(celdaCsv).join(','));
     }
 
     const hoy = new Date();

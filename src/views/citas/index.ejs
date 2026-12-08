@@ -42,6 +42,7 @@
           <option value="En sala de espera" <%= filtros.estado === 'En sala de espera' ? 'selected' : '' %>>En sala de espera</option>
           <option value="Atendida" <%= filtros.estado === 'Atendida' ? 'selected' : '' %>>Atendida</option>
           <option value="Cancelada" <%= filtros.estado === 'Cancelada' ? 'selected' : '' %>>Cancelada</option>
+          <option value="No atendido" <%= filtros.estado === 'No atendido' ? 'selected' : '' %>>No atendido / Se retiró</option>
         </select>
       </div>
       <div class="col-12 col-md-3 d-flex gap-2">
@@ -109,6 +110,8 @@
                     <span class="badge bg-warning text-dark"><i class="bi bi-bell-fill me-1"></i>En sala de espera</span>
                   <% } else if (c.estado === 'Atendida') { %>
                     <span class="badge bg-success">Atendida</span>
+<% } else if (c.estado === 'No atendido') { %>
+                    <span class="badge bg-danger-subtle text-danger border border-danger" title="<%= c.retiro_motivo || '' %>"><i class="bi bi-person-walking me-1"></i>No atendido / Se retiró</span>
                   <% } else if (c.estado === 'Cancelada') { %>
                     <span class="badge bg-danger">Cancelada</span>
                   <% } else { %>

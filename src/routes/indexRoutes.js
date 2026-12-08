@@ -1,23 +1,26 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const espera = require('../services/esperaService');
 
 router.get('/', async (req, res, next) => {
   try {
     const rol = req.session && req.session.usuario ? req.session.usuario.rol : '';
+    // Esperas de días anteriores → "No atendido / Se retiró" (queda en Trazabilidad)
+    await espera.cerrarEsperasVencidas();
 
     // ========================================================
     // 1. PANEL PARA ROL MÉDICO (Consultas, Historiales, Recetas y Sala de Espera)
     // ========================================================
     if (rol === 'MEDICO') {
-      // Pacientes en Sala de Espera listos para atención
+      // Pacientes en Sala de Espera listos para atención: solo los que llegaron HOY (hora RD)
       const { rows: enEsperaList } = await db.query(`
         SELECT c.*, p.nombre as paciente_nombre, p.apellido as paciente_apellido, p.identificacion,
                p.antecedentes_alergicos,
-               ROUND(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - c.fecha_llegada)) / 60) AS minutos_espera
+               ${espera.MINUTOS_ESPERA('c')} AS minutos_espera
         FROM citas c
         INNER JOIN pacientes p ON c.paciente_id = p.id
-        WHERE c.estado = 'En sala de espera'
+        WHERE c.estado = 'En sala de espera' AND ${espera.DIA_LLEGADA_RD('c')} = ${espera.HOY_RD}
         ORDER BY c.fecha_llegada ASC
       `);
 
@@ -35,6 +38,7 @@ router.get('/', async (req, res, next) => {
                  WHEN c.estado = 'Atendida' THEN 'Atendido'
                  WHEN c.estado = 'En sala de espera' AND c.atencion_iniciada_en IS NOT NULL THEN 'En consulta'
                  WHEN c.estado = 'En sala de espera' THEN 'En espera'
+                 WHEN c.estado = 'No atendido' THEN 'Se retiró'
                  WHEN c.estado = 'Cancelada' THEN 'No asistió'
                  WHEN (c.fecha + c.hora + INTERVAL '1 hour') < ${AHORA_RD} THEN 'No asistió'
                  ELSE 'Pendiente'
@@ -84,7 +88,7 @@ router.get('/', async (req, res, next) => {
 
       // Pacientes en sala de espera (check-in confirmado)
       const { rows: sCount } = await db.query(
-        `SELECT COUNT(*) FROM citas WHERE estado = 'En sala de espera'`
+        `SELECT COUNT(*) FROM citas c WHERE c.estado = 'En sala de espera' AND ${espera.DIA_LLEGADA_RD('c')} = ${espera.HOY_RD}`
       );
       const enEsperaCount = parseInt(sCount[0].count, 10);
 

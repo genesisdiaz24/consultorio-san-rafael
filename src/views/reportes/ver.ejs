@@ -7,6 +7,8 @@
       case 'moneda': return formatoMoneda(valor);
       case 'fecha': return formatoFecha(valor);
       case 'fechahora': return formatoFechaHora(valor, { convertir: false }); // la consulta ya la trae en hora RD
+      case 'espera': return formatearEspera(valor);          // "45 min", "1 h 25 min", "9 d 23 h"
+      case 'diferencia': return formatearDiferencia(valor);  // "+20 min" (tarde) / "−15 min" (antes)
       case 'porcentaje': return (parseFloat(valor) || 0).toLocaleString('es-DO', { maximumFractionDigits: 1 }) + '%';
       case 'numero': {
         const n = parseFloat(valor);
@@ -19,14 +21,14 @@
   function colorEstado(valor) {
     const v = String(valor || '').toLowerCase();
     // Primero los negativos: "No entregado" e "Inactivo" terminan igual que "Entregado" y "Activo"
-    if (/(cancelada|inactivo|agotado|vencido|failed|declined|rechazado|error|sin_stock|no_entregado|no entregado)/.test(v)) return 'bg-danger';
+    if (/(cancelada|inactivo|agotado|vencido|failed|declined|rechazado|error|sin_stock|no_entregado|no entregado|no atendido)/.test(v)) return 'bg-danger';
     if (/(atendida|activo$|completed|entregado$|aceptado|pagado|entrada)/.test(v)) return 'bg-success';
     if (/(programada|pendiente|stock bajo|por vencer|created|pending|approved|proceso|ajuste)/.test(v)) return 'bg-warning text-dark';
     if (/(confirmada|sala|salida)/.test(v)) return 'bg-primary';
     return 'bg-secondary';
   }
 
-  const alinearDerecha = (tipo) => ['numero', 'moneda', 'porcentaje'].includes(tipo);
+  const alinearDerecha = (tipo) => ['numero', 'moneda', 'porcentaje', 'espera', 'diferencia'].includes(tipo);
 %>
 
 <!-- Encabezado visible solo al imprimir -->
@@ -150,6 +152,8 @@
                 <td class="px-3 <%= alinearDerecha(c.tipo) ? 'text-end font-monospace' : '' %>">
                   <% if (c.tipo === 'estado' && fila[c.clave]) { %>
                     <span class="badge <%= colorEstado(fila[c.clave]) %>"><%= fila[c.clave] %></span>
+                  <% } else if (c.tipo === 'espera' && fila[c.clave] !== null && fila[c.clave] !== undefined) { %>
+                    <span class="badge <%= claseEspera(fila[c.clave]) %>" title="<%= fila[c.clave] %> minutos"><%= fmt(fila[c.clave], c.tipo) %></span>
                   <% } else { %>
                     <%= fmt(fila[c.clave], c.tipo) %>
                   <% } %>

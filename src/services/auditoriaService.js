@@ -114,6 +114,7 @@ const RUTAS = [
   ['POST', /^\/citas\/?$/, 'Citas', 'CREAR', 'cita', 'Agendó una cita'],
   ['POST', /^\/citas\/(\d+)\/confirmar-llegada$/, 'Citas', 'ACTUALIZAR', 'cita', 'Confirmó la llegada de la cita #:1'],
   ['POST', /^\/citas\/(\d+)\/cancelar$/, 'Citas', 'ACTUALIZAR', 'cita', 'Canceló la cita #:1'],
+  ['POST', /^\/citas\/(\d+)\/no-atendido$/, 'Citas', 'ACTUALIZAR', 'cita', 'Marcó la cita #:1 como No atendido / Se retiró'],
   ['POST', /^\/consultas\/?$/, 'Consultas', 'CREAR', 'consulta', 'Registró una consulta médica'],
   ['POST', /^\/ars\/cobrar\/(\d+)$/, 'Cobros', 'ACTUALIZAR', 'consulta', 'Registró el cobro de la consulta #:1'],
   ['POST', /^\/ars\/cobrar\/(\d+)\/liquidar$/, 'Cobros', 'ACTUALIZAR', 'consulta', 'Recalculó la liquidación de la consulta #:1'],
@@ -156,7 +157,7 @@ const RUTAS = [
 ];
 
 // Rutas con registro explícito en su controlador o sin valor de auditoría
-const EXCLUIDAS = /^\/(login|logout|recuperar-contrasena|restablecer-contrasena|api\/session|cuenta\/seguridad|api\/paypal\/webhook|api\/respaldos)/;
+const EXCLUIDAS = /^\/(login|logout|recuperar-contrasena|restablecer-contrasena|api\/session|cuenta\/seguridad|api\/paypal\/webhook|api\/respaldos|api\/citas)/;
 
 // Módulo por el primer segmento de la ruta (para accesos denegados y acciones no catalogadas)
 const MODULOS = {

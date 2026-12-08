@@ -4,7 +4,8 @@
  * 6 módulos x 6 reportes = 36 reportes. Cada reporte declara:
  *  - id, modulo, titulo, descripcion, icono
  *  - filtros: [{ nombre, etiqueta, tipo: 'fecha'|'numero'|'select', opciones|fuente, defecto }]
- *  - columnas: [{ clave, etiqueta, tipo: 'texto'|'numero'|'moneda'|'fecha'|'fechahora'|'porcentaje'|'estado', total: 'suma'|'promedio' }]
+ *  - columnas: [{ clave, etiqueta, tipo: 'texto'|'numero'|'moneda'|'fecha'|'fechahora'|'porcentaje'|'estado'|'espera'|'diferencia', total: 'suma'|'promedio' }]
+ *    'espera' y 'diferencia' son minutos: se muestran como "1 h 25 min" / "+20 min" y en Excel llevan además los minutos totales
  *  - grafico (opcional): { etiqueta: <clave>, valor: <clave> } → barras horizontales
  *  - consulta(f): devuelve { sql, params } usando solo parámetros posicionales (sin concatenar valores)
  */
@@ -312,7 +313,7 @@ const REPORTES = [
     icono: 'bi-calendar-week',
     filtros: [
       ...RANGO_FECHAS,
-      { nombre: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: ['Programada', 'Confirmada', 'En sala de espera', 'Atendida', 'Cancelada'] },
+      { nombre: 'estado', etiqueta: 'Estado', tipo: 'select', opciones: ['Programada', 'Confirmada', 'En sala de espera', 'Atendida', 'Cancelada', 'No atendido'] },
     ],
     columnas: [
       { clave: 'fecha', etiqueta: 'Fecha', tipo: 'fecha' },
@@ -351,11 +352,11 @@ const REPORTES = [
     grafico: { etiqueta: 'estado', valor: 'citas' },
     consulta(f) {
       const w = new Condiciones().rango('c.fecha', f);
-      // Se listan siempre los 5 estados (con 0 si no hay citas), en el orden del flujo de atención
+      // Se listan siempre los 6 estados (con 0 si no hay citas), en el orden del flujo de atención
       return {
         sql: `SELECT e.estado, COUNT(c.id)::int AS citas,
                      COALESCE(ROUND(100.0 * COUNT(c.id) / NULLIF(SUM(COUNT(c.id)) OVER (), 0), 1), 0) AS porcentaje
-              FROM (VALUES (1, 'Programada'), (2, 'Confirmada'), (3, 'En sala de espera'), (4, 'Atendida'), (5, 'Cancelada')) AS e(orden, estado)
+              FROM (VALUES (1, 'Programada'), (2, 'Confirmada'), (3, 'En sala de espera'), (4, 'Atendida'), (5, 'Cancelada'), (6, 'No atendido')) AS e(orden, estado)
               LEFT JOIN (SELECT c.id, c.estado FROM citas c ${w.where()}) c ON c.estado = e.estado
               GROUP BY e.orden, e.estado ORDER BY e.orden`,
         params: w.params,
@@ -422,7 +423,7 @@ const REPORTES = [
     id: 'citas-tiempo-espera',
     modulo: 'citas',
     titulo: 'Puntualidad y tiempo en sala de espera',
-    descripcion: 'Minutos que llegó antes/después cada paciente y cuánto esperó en sala hasta ser atendido.',
+    descripcion: 'Cuánto antes o después de su hora llegó cada paciente, cuánto esperó en sala y si fue atendido o se retiró.',
     icono: 'bi-hourglass-split',
     filtros: [...RANGO_FECHAS],
     columnas: [
@@ -430,9 +431,10 @@ const REPORTES = [
       { clave: 'hora_cita', etiqueta: 'Hora cita' },
       { clave: 'paciente', etiqueta: 'Paciente' },
       { clave: 'llegada', etiqueta: 'Llegada', tipo: 'fechahora' },
-      { clave: 'min_retraso', etiqueta: 'Min. de retraso (+) / adelanto (−)', tipo: 'numero', total: 'promedio' },
+      { clave: 'min_retraso', etiqueta: 'Llegada vs. hora de la cita (+ tarde / − antes)', tipo: 'diferencia', total: 'promedio' },
       { clave: 'atencion', etiqueta: 'Inicio de consulta', tipo: 'fechahora' },
-      { clave: 'min_espera', etiqueta: 'Min. en sala', tipo: 'numero', total: 'promedio' },
+      { clave: 'min_espera', etiqueta: 'Tiempo en sala', tipo: 'espera', total: 'promedio' },
+      { clave: 'resultado', etiqueta: 'Resultado', tipo: 'estado' },
     ],
     consulta(f) {
       const w = new Condiciones().fijo('c.fecha_llegada IS NOT NULL').rango('c.fecha', f);
@@ -441,8 +443,19 @@ const REPORTES = [
                      ${L('c.fecha_llegada')} AS llegada,
                      ROUND(EXTRACT(EPOCH FROM (${L('c.fecha_llegada')} - (c.fecha + c.hora))) / 60)::int AS min_retraso,
                      ${L('co.fecha_consulta')} AS atencion,
+                     -- Espera: hasta la consulta; si se retiró (marcado a mano), hasta que se marcó; si sigue en sala, hasta ahora.
+                     -- En un cierre automático del día no se sabe a qué hora se fue: se deja vacío.
                      CASE WHEN co.fecha_consulta IS NOT NULL
-                          THEN GREATEST(0, ROUND(EXTRACT(EPOCH FROM (co.fecha_consulta - c.fecha_llegada)) / 60))::int END AS min_espera
+                            THEN GREATEST(0, ROUND(EXTRACT(EPOCH FROM (co.fecha_consulta - c.fecha_llegada)) / 60))::int
+                          WHEN c.estado = 'No atendido' AND NOT c.retiro_automatico AND c.retiro_en IS NOT NULL
+                            THEN GREATEST(0, ROUND(EXTRACT(EPOCH FROM (c.retiro_en - c.fecha_llegada)) / 60))::int
+                          WHEN c.estado = 'En sala de espera'
+                            THEN GREATEST(0, ROUND(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - c.fecha_llegada::timestamptz)) / 60))::int
+                     END AS min_espera,
+                     CASE WHEN co.id IS NOT NULL OR c.estado = 'Atendida' THEN 'Atendida'
+                          WHEN c.estado = 'No atendido' AND c.retiro_automatico THEN 'No atendido (cierre automático)'
+                          WHEN c.estado = 'No atendido' THEN 'No atendido / Se retiró'
+                          ELSE c.estado END AS resultado
               FROM citas c
               INNER JOIN pacientes p ON p.id = c.paciente_id
               LEFT JOIN consultas co ON co.cita_id = c.id

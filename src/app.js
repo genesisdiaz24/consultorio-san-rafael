@@ -11,6 +11,7 @@ const { verificarInactividad, requiereAutenticacion } = require('./middleware/au
 const { liquidarArs } = require('../public/js/liquidacion-ars');
 const { tieneAlergias, calcularEdad, TIPOS_SANGRE, formatearCedula } = require('./utils/clinica');
 const { formatearFechaRD, formatearFechaHoraRD, formatearHoraRD } = require('./utils/fechas');
+const { formatearEspera, formatearDiferencia, claseEspera } = require('./utils/espera');
 
 const app = express();
 const esProduccion = process.env.NODE_ENV === 'production';
@@ -137,6 +138,11 @@ app.use((req, res, next) => {
   res.locals.formatoFechaHora = formatearFechaHoraRD;
   res.locals.formatoHora = formatearHoraRD;
 
+  // Tiempo de espera legible ("45 min", "1 h 25 min", "9 d 23 h") y su color (verde / amarillo / rojo)
+  res.locals.formatearEspera = formatearEspera;
+  res.locals.formatearDiferencia = formatearDiferencia;
+  res.locals.claseEspera = claseEspera;
+
   next();
 });
 
@@ -150,6 +156,8 @@ const paypalController = require('./controllers/paypalController');
 app.post('/api/paypal/webhook', paypalController.recibirWebhook);
 // Respaldo automático diario (Cloud Scheduler): sin sesión, protegido con token secreto
 app.post('/api/respaldos/automatico', require('./controllers/respaldoController').automatico);
+// Cierre de la sala de espera al terminar el día (Cloud Scheduler, 11:59 p. m. hora RD)
+app.post('/api/citas/cerrar-esperas', require('./controllers/citaController').cerrarEsperasProgramado);
 app.use('/', authRoutes);
 
 // 11. Middleware de Autenticación Obligatoria para Todas las Rutas Internas

@@ -24,7 +24,7 @@
               ¡Aviso Médico! Hay <%= enEsperaList.length %> paciente(s) esperando en Sala de Espera
             </h5>
             <p class="mb-0 text-secondary fs-7">
-              Siguiente: <strong><%= enEsperaList[0].paciente_nombre %> <%= enEsperaList[0].paciente_apellido %></strong> &bull; Espera: <%= enEsperaList[0].minutos_espera || 0 %> min.
+              Siguiente: <strong><%= enEsperaList[0].paciente_nombre %> <%= enEsperaList[0].paciente_apellido %></strong> &bull; Espera: <span class="badge <%= claseEspera(enEsperaList[0].minutos_espera) %>"><i class="bi bi-hourglass-split me-1"></i><%= formatearEspera(enEsperaList[0].minutos_espera) %></span>
             </p>
           </div>
         </div>
@@ -134,6 +134,7 @@
       'En consulta': 'bg-primary',
       'Atendido': 'bg-success',
       'No asistió': 'bg-danger-subtle text-danger border border-danger',
+      'Se retiró': 'bg-danger-subtle text-danger border border-danger',
     };
   %>
 
@@ -167,15 +168,26 @@
                         <small class="text-muted font-monospace"><%= c.identificacion %></small>
                       </td>
                       <td class="text-nowrap">
-                        <span class="badge bg-warning text-dark"><%= c.minutos_espera || 0 %> min</span>
+                        <span class="badge <%= claseEspera(c.minutos_espera) %>" title="Llegó a las <%= formatoHora(c.fecha_llegada) %>"><i class="bi bi-hourglass-split me-1"></i><%= formatearEspera(c.minutos_espera) %></span>
                       </td>
                       <td>
                         <%- include('partials/alergias', { texto: c.antecedentes_alergicos }) %>
                       </td>
                       <td class="text-end">
+                        <div class="d-inline-flex gap-1">
                         <a href="/consultas/atender?paciente_id=<%= c.paciente_id %>&cita_id=<%= c.id %>" class="btn btn-sm btn-success fw-semibold text-nowrap">
                           <i class="bi bi-stethoscope me-1"></i>Atender
                         </a>
+                        <form action="/citas/<%= c.id %>/no-atendido" method="POST" class="d-inline"
+                              data-mensaje="¿Marcar que <%= c.paciente_nombre %> <%= c.paciente_apellido %> se retiró sin ser atendido? Saldrá de la sala de espera."
+                              onsubmit="return confirm(this.dataset.mensaje);">
+                          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                          <input type="hidden" name="volver" value="/">
+                          <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold text-nowrap" title="El paciente se fue sin ser atendido">
+                            <i class="bi bi-person-walking me-1"></i>Se retiró
+                          </button>
+                        </form>
+                        </div>
                       </td>
                     </tr>
                   <% }); %>

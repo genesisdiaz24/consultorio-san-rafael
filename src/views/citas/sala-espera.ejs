@@ -89,8 +89,8 @@
                   </div>
                 </td>
                 <td>
-                  <span class="badge bg-warning text-dark font-monospace fs-7">
-                    <i class="bi bi-hourglass-split me-1"></i><%= c.minutos_espera || 0 %> min
+                  <span class="badge <%= claseEspera(c.minutos_espera) %> fs-7">
+                    <i class="bi bi-hourglass-split me-1"></i><%= formatearEspera(c.minutos_espera) %>
                   </span>
                 </td>
                 <% if (verMotivo) { %>
@@ -112,9 +112,20 @@
                   <small class="text-muted"><%= c.servicio_nombre || 'Consulta General' %></small>
                 </td>
                 <td class="text-end">
+                  <div class="d-inline-flex flex-wrap justify-content-end gap-2">
                   <a href="/consultas/atender?paciente_id=<%= c.paciente_id %>&cita_id=<%= c.id %>" class="btn btn-success fw-bold px-3 shadow-sm">
                     <i class="bi bi-stethoscope me-1"></i> Llamar y Atender
                   </a>
+                  <form action="/citas/<%= c.id %>/no-atendido" method="POST" class="d-inline"
+                              data-mensaje="¿Marcar que <%= c.paciente_nombre %> <%= c.paciente_apellido %> se retiró sin ser atendido? Saldrá de la sala de espera."
+                              onsubmit="return confirm(this.dataset.mensaje);">
+                          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                          <input type="hidden" name="volver" value="/citas/sala-espera">
+                          <button type="submit" class="btn  btn-outline-danger fw-semibold text-nowrap" title="El paciente se fue sin ser atendido">
+                            <i class="bi bi-person-walking me-1"></i>Se retiró
+                          </button>
+                        </form>
+                  </div>
                 </td>
               </tr>
             <% }); %>

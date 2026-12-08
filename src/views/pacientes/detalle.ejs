@@ -240,6 +240,8 @@
                     <span class="badge bg-warning text-dark"><i class="bi bi-bell-fill me-1"></i>En sala</span>
                   <% } else if (ci.estado === 'Atendida') { %>
                     <span class="badge bg-success">Atendida</span>
+                  <% } else if (ci.estado === 'No atendido') { %>
+                    <span class="badge bg-danger-subtle text-danger border border-danger" title="<%= ci.retiro_motivo || '' %>">No atendido / Se retiró</span>
                   <% } else if (ci.estado === 'Cancelada') { %>
                     <span class="badge bg-danger">Cancelada</span>
                   <% } else { %>
@@ -391,7 +393,9 @@
                         <span class="badge bg-warning text-dark"><i class="bi bi-bell-fill me-1"></i>En sala</span>
                       <% } else if (ci.estado === 'Atendida') { %>
                         <span class="badge bg-success">Atendida</span>
-                      <% } else if (ci.estado === 'Cancelada') { %>
+                      <% } else if (ci.estado === 'No atendido') { %>
+                    <span class="badge bg-danger-subtle text-danger border border-danger" title="<%= ci.retiro_motivo || '' %>">No atendido / Se retiró</span>
+                  <% } else if (ci.estado === 'Cancelada') { %>
                         <span class="badge bg-danger">Cancelada</span>
                       <% } else { %>
                         <span class="badge bg-primary">Programada</span>

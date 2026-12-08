@@ -1,5 +1,7 @@
 const db = require('../config/db');
 const auditoria = require('../services/auditoriaService');
+const espera = require('../services/esperaService');
+const { formatearEspera } = require('../utils/espera');
 
 // Listar citas con filtros de fecha, estado o canal
 exports.listar = async (req, res, next) => {
@@ -213,6 +215,8 @@ exports.salaEspera = async (req, res, next) => {
     // Las alergias son información clínica: solo se consultan para el médico y el administrador
     const rol = req.session && req.session.usuario ? req.session.usuario.rol : '';
     const alergias = ['MEDICO', 'ADMINISTRADOR'].includes(rol) ? 'p.antecedentes_alergicos' : 'NULL';
+    // Esperas de días anteriores → "No atendido / Se retiró"; aquí solo se ven las llegadas de HOY (hora RD)
+    await espera.cerrarEsperasVencidas();
     const queryText = `
       SELECT c.*,
              p.id AS paciente_id,
@@ -223,12 +227,12 @@ exports.salaEspera = async (req, res, next) => {
              ${alergias} AS antecedentes_alergicos,
              a.nombre AS ars_nombre,
              s.nombre AS servicio_nombre,
-             ROUND(EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - c.fecha_llegada)) / 60) AS minutos_espera
+             ${espera.MINUTOS_ESPERA('c')} AS minutos_espera
       FROM citas c
       INNER JOIN pacientes p ON c.paciente_id = p.id
       LEFT JOIN ars a ON p.ars_id = a.id
       LEFT JOIN servicios s ON c.servicio_id = s.id
-      WHERE c.estado = 'En sala de espera'
+      WHERE c.estado = 'En sala de espera' AND ${espera.DIA_LLEGADA_RD('c')} = ${espera.HOY_RD}
       ORDER BY c.fecha_llegada ASC
     `;
 
@@ -254,6 +258,58 @@ exports.cancelar = async (req, res, next) => {
     res.redirect('/citas');
   } catch (error) {
     next(error);
+  }
+};
+
+// Marcar manualmente que el paciente se retiró de la sala de espera sin ser atendido
+// (recepción, secretaría o médico). Queda en Trazabilidad con el tiempo que esperó.
+const VOLVER_PERMITIDO = ['/', '/citas', '/citas/sala-espera'];
+exports.marcarNoAtendido = async (req, res, next) => {
+  const volver = VOLVER_PERMITIDO.includes(req.body.volver) ? req.body.volver : '/citas/sala-espera';
+  try {
+    const id = parseInt(req.params.id, 10);
+    const motivo = String(req.body.motivo || '').trim().slice(0, 200) || 'Se retiró sin ser atendido';
+    const { rows: [c] } = await db.query(`
+      WITH actual AS (
+        SELECT c.id, ${espera.MINUTOS_ESPERA('c')} AS minutos FROM citas c
+        WHERE c.id = $1 AND c.estado = 'En sala de espera' FOR UPDATE
+      )
+      UPDATE citas c SET estado = 'No atendido', retiro_en = CURRENT_TIMESTAMP, retiro_automatico = false, retiro_motivo = $2
+      FROM actual a, pacientes p
+      WHERE c.id = a.id AND p.id = c.paciente_id
+      RETURNING c.id, p.nombre || ' ' || p.apellido AS paciente, a.minutos`, [id, motivo]);
+
+    if (!c) {
+      req.flash('error', 'Esa cita ya no está en sala de espera.');
+      return res.redirect(volver);
+    }
+    auditoria.detallar(res, {
+      descripcion: `Marcó que ${c.paciente} se retiró sin ser atendido (cita #${c.id})`,
+      motivo,
+      anterior: `Estado: En sala de espera · Espera: ${formatearEspera(c.minutos)}`,
+      nuevo: `Estado: ${espera.ESTADO_TEXTO}`,
+    });
+    req.flash('info', `${c.paciente} quedó como "${espera.ESTADO_TEXTO}" después de ${formatearEspera(c.minutos)} de espera.`);
+    return res.redirect(volver);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/citas/cerrar-esperas (Cloud Scheduler, 11:59 p. m. hora RD) — protegido con el token de tareas programadas
+exports.cerrarEsperasProgramado = async (req, res) => {
+  const crypto = require('crypto');
+  const esperado = process.env.BACKUP_CRON_TOKEN || '';
+  const recibido = String(req.get('x-respaldo-token') || '');
+  const valido = esperado.length >= 32 && recibido.length === esperado.length
+    && crypto.timingSafeEqual(Buffer.from(recibido), Buffer.from(esperado));
+  if (!valido) return res.status(404).json({ error: 'No encontrado' });
+  try {
+    // A las 11:59 p. m. todavía es "hoy": se cierran las llegadas de hoy y de días anteriores
+    const cerradas = await espera.cerrarEsperasVencidas({ incluirHoy: true });
+    return res.json({ ok: true, cerradas: cerradas.length });
+  } catch (error) {
+    return res.status(500).json({ ok: false, error: error.message });
   }
 };
 

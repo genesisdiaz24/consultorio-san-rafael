@@ -37,6 +37,8 @@ async function startServer() {
     }
     // Aplicar cambios de esquema nuevos sobre bases de datos ya existentes (idempotente)
     await ejecutarMigraciones();
+    // Esperas que quedaron abiertas de días anteriores → "No atendido / Se retiró"
+    await require('./services/esperaService').cerrarEsperasVencidas().catch((e) => console.error('[SALA DE ESPERA]', e.message));
     console.log(`✔ Conexión a PostgreSQL establecida con éxito.`);
     console.log(`  Base de datos: ${status.database}`);
     console.log(`  Hora del servidor DB: ${status.time}`);

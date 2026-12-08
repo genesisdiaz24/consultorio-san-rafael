@@ -158,7 +158,7 @@ function csrfMiddleware(req, res, next) {
 
   // Rutas exentas de CSRF de navegador (keep-alive de sesión y receptor de Webhooks firmados por PayPal)
   // (el respaldo automático lo llama Cloud Scheduler sin navegador: se valida con su propio token secreto)
-  if (req.path === '/api/session/keep-alive' || req.path === '/api/paypal/webhook' || req.path === '/api/respaldos/automatico') {
+  if (req.path === '/api/session/keep-alive' || req.path === '/api/paypal/webhook' || req.path === '/api/respaldos/automatico' || req.path === '/api/citas/cerrar-esperas') {
     return next();
   }
 

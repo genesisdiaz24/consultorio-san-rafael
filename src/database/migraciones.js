@@ -317,6 +317,26 @@ const MIGRACIONES = [
       CREATE INDEX IF NOT EXISTS idx_respaldos_sha ON respaldos(sha256);
     `,
   },
+  {
+    // Sala de espera: estado "No atendido" (el paciente se retiró o la espera quedó abierta al terminar el día)
+    nombre: '2026-12-citas-no-atendido',
+    sql: `
+      DO $$
+      DECLARE r RECORD;
+      BEGIN
+        FOR r IN SELECT conname FROM pg_constraint
+                 WHERE conrelid = 'citas'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) ILIKE '%estado%'
+        LOOP
+          EXECUTE format('ALTER TABLE citas DROP CONSTRAINT %I', r.conname);
+        END LOOP;
+      END $$;
+      ALTER TABLE citas ADD CONSTRAINT citas_estado_check
+        CHECK (estado IN ('Programada', 'Confirmada', 'En sala de espera', 'Atendida', 'Cancelada', 'No atendido'));
+      ALTER TABLE citas ADD COLUMN IF NOT EXISTS retiro_en TIMESTAMP;            -- cuándo se cerró la espera
+      ALTER TABLE citas ADD COLUMN IF NOT EXISTS retiro_motivo VARCHAR(250);     -- por qué no fue atendido
+      ALTER TABLE citas ADD COLUMN IF NOT EXISTS retiro_automatico BOOLEAN NOT NULL DEFAULT false;
+    `,
+  },
 ];
 
 async function ejecutarMigraciones() {

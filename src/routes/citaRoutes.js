@@ -12,5 +12,7 @@ router.get('/nueva', requiereRol('SECRETARIA', 'RECEPCION'), citaController.form
 router.post('/', requiereRol('SECRETARIA', 'RECEPCION'), citaController.crear);
 router.post('/:id/confirmar-llegada', requiereRol('SECRETARIA', 'RECEPCION'), citaController.confirmarLlegada);
 router.post('/:id/cancelar', requiereRol('SECRETARIA', 'RECEPCION'), citaController.cancelar);
+// El paciente se retiró de la sala de espera sin ser atendido (recepción o médico)
+router.post('/:id/no-atendido', requiereRol('MEDICO', 'SECRETARIA', 'RECEPCION'), citaController.marcarNoAtendido);
 
 module.exports = router;
