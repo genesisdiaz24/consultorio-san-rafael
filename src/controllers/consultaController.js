@@ -786,8 +786,13 @@ exports.verReceta = async (req, res, next) => {
     }
 
     const receta = rRows[0];
+    // El médico recibe solo la prescripción; el estado de despacho y la cobertura son de Farmacia/Administrador
+    const rolSesion = req.session && req.session.usuario ? req.session.usuario.rol : '';
+    const columnas = ['FARMACIA', 'ADMINISTRADOR'].includes(rolSesion)
+      ? '*'
+      : 'id, receta_id, medicamento_id, nombre_medicamento, dosis, frecuencia, indicaciones_uso, cantidad_recetada';
     const { rows: detalles } = await db.query(
-      `SELECT * FROM receta_detalles WHERE receta_id = $1 ORDER BY id ASC`,
+      `SELECT ${columnas} FROM receta_detalles WHERE receta_id = $1 ORDER BY id ASC`,
       [id]
     );
 
