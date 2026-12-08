@@ -6,7 +6,7 @@
     switch (tipo) {
       case 'moneda': return formatoMoneda(valor);
       case 'fecha': return formatoFecha(valor);
-      case 'fechahora': return formatoFechaHora(valor);
+      case 'fechahora': return formatoFechaHora(valor, { convertir: false }); // la consulta ya la trae en hora RD
       case 'porcentaje': return (parseFloat(valor) || 0).toLocaleString('es-DO', { maximumFractionDigits: 1 }) + '%';
       case 'numero': {
         const n = parseFloat(valor);

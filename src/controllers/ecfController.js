@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { formatearFechaHoraRD } = require('../utils/fechas');
 const { liquidarArs } = require('../../public/js/liquidacion-ars');
 const imecfService = require('../services/imecfService');
 const emailService = require('../services/emailService');
@@ -1358,7 +1359,7 @@ function construirHtmlRepresentacionImpresa(comprobante, consulta, { esDemoSinEn
     <div class="footer">
       <div>
         <div><strong>¿Transmitido realmente a IMECF / DGII?:</strong> ${esSimulado ? 'NO — Vista de demostración local sin validez fiscal' : `SÍ — Estado actual: ${comprobante.estado}`}</div>
-        <div><strong>Fecha de registro:</strong> ${new Date(comprobante.fecha_emision || Date.now()).toLocaleString('es-DO')}</div>
+        <div><strong>Fecha de registro:</strong> ${formatearFechaHoraRD(comprobante.fecha_emision || new Date())}</div>
         ${!esSimulado && comprobante.dgii_url ? `<div style="margin-top:4px;"><a href="${comprobante.dgii_url}" target="_blank" rel="noopener">Validar timbre electrónico en portal de la DGII</a></div>` : ''}
       </div>
       <div>
@@ -1450,7 +1451,7 @@ exports.enviarComprobanteCorreo = async (req, res, next) => {
       trackId: comprobante.track_id,
       codigoSeguridad: comprobante.codigo_seguridad,
       montoTotal: comprobante.monto_total, // mismo campo que usa el PDF; el formato lo aplica emailService
-      fechaEmision: new Date(comprobante.fecha_emision || Date.now()).toLocaleString('es-DO'),
+      fechaEmision: formatearFechaHoraRD(comprobante.fecha_emision || new Date()),
       ambiente: comprobante.ambiente || 'TesteCF',
       modoSimulacion: Boolean(comprobante.modo_simulacion),
       dgiiUrl: comprobante.dgii_url,

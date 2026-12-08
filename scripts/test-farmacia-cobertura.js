@@ -132,7 +132,7 @@ async function main() {
     // ------------------------------------------------------- 3. precio y cobertura
     console.log('\n3. Precio y cobertura por medicamento');
     for (const [cod, nombre] of [['TCOB-MED-1', 'TCOB Cubierto'], ['TCOB-MED-2', 'TCOB No Cubierto']]) {
-      await admin.post('/farmacia/inventario', { codigo: cod, nombre, presentacion: 'Tabletas', stock_actual: '20', stock_minimo: '1', precio_unitario: cod.endsWith('1') ? '100' : '50' });
+      await admin.post('/farmacia/inventario', { codigo: cod, nombre, presentacion: 'Tabletas', stock_actual: '20', stock_minimo: '1', lote: 'LOT-TCOB', fecha_vencimiento: '2030-12-31', precio_unitario: cod.endsWith('1') ? '100' : '50' });
     }
     const { rows: meds } = await db.query(`SELECT id, codigo, precio_unitario FROM medicamentos WHERE codigo IN ('TCOB-MED-1','TCOB-MED-2') ORDER BY codigo`);
     ids.meds.push(...meds.map((m) => m.id));

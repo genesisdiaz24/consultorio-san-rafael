@@ -283,6 +283,15 @@ const MIGRACIONES = [
         FOR EACH ROW EXECUTE FUNCTION auditoria_inmutable();
     `,
   },
+  {
+    // Trazabilidad con detalle del cambio: motivo y valor anterior → nuevo (p. ej. stock 50 → 48)
+    nombre: '2026-12-auditoria-detalle-cambios',
+    sql: `
+      ALTER TABLE auditoria ADD COLUMN IF NOT EXISTS motivo TEXT;
+      ALTER TABLE auditoria ADD COLUMN IF NOT EXISTS valor_anterior TEXT;
+      ALTER TABLE auditoria ADD COLUMN IF NOT EXISTS valor_nuevo TEXT;
+    `,
+  },
 ];
 
 async function ejecutarMigraciones() {

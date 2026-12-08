@@ -57,7 +57,7 @@
       <div class="col-12 col-md-4">
         <span class="fs-8 text-secondary text-uppercase fw-semibold d-block">Diagnóstico Clínico</span>
         <div class="fs-7 fw-semibold text-teal mb-1"><%= receta.diagnostico_clinico %></div>
-        <small class="text-muted d-block">Emisión: <%= new Date(receta.fecha_emision).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' }) %></small>
+        <small class="text-muted d-block">Emisión: <%= formatoFecha(receta.fecha_emision, { day: '2-digit', month: 'short', year: 'numeric' }) %></small>
       </div>
     </div>
   </div>

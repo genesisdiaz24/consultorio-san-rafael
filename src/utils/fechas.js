@@ -44,4 +44,55 @@ function validarFechaNacimiento(str) {
   return { iso };
 }
 
-module.exports = { normalizarFecha, validarFechaNacimiento, hoyRD };
+// ---------------------------------------------------------------------------
+// Mostrar fechas en hora de República Dominicana
+// ---------------------------------------------------------------------------
+// El servidor en Cloud Run está en UTC: un instante (p. ej. 8:45 p. m. del 7 dic en RD) formateado
+// sin zona horaria sale como 12:45 a. m. del 8 dic. Estas funciones lo muestran siempre en hora RD.
+// Las fechas de calendario (columnas DATE: nacimiento, vencimiento, fecha de la cita) llegan como
+// medianoche local y NO se convierten, porque no son un instante y se correrían un día.
+const TZ_RD = 'America/Santo_Domingo';
+
+function aFecha(valor) {
+  if (valor instanceof Date) return valor;
+  const s = String(valor);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const [y, m, d] = s.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  return new Date(s);
+}
+
+const esFechaCalendario = (d) => d.getHours() === 0 && d.getMinutes() === 0 && d.getSeconds() === 0 && d.getMilliseconds() === 0;
+
+// "7 dic 2026"
+function formatearFechaRD(valor, opciones = { year: 'numeric', month: 'short', day: 'numeric' }) {
+  if (!valor) return 'N/A';
+  const d = aFecha(valor);
+  if (Number.isNaN(d.getTime())) return String(valor);
+  return d.toLocaleDateString('es-DO', esFechaCalendario(d) ? opciones : { ...opciones, timeZone: TZ_RD });
+}
+
+// "7 dic 2026, 08:45 p. m.". Con { convertir: false } muestra la hora tal cual llega
+// (para valores que la consulta SQL ya convirtió a hora RD, como en los reportes).
+function formatearFechaHoraRD(valor, { convertir = true, ...opciones } = {}) {
+  if (!valor) return 'N/A';
+  const d = aFecha(valor);
+  if (Number.isNaN(d.getTime())) return String(valor);
+  const formato = Object.keys(opciones).length
+    ? opciones
+    : { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+  return d.toLocaleString('es-DO', convertir ? { ...formato, timeZone: TZ_RD } : formato);
+}
+
+// "08:45 p. m."
+function formatearHoraRD(valor) {
+  if (!valor) return 'N/A';
+  const d = aFecha(valor);
+  if (Number.isNaN(d.getTime())) return String(valor);
+  return d.toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit', timeZone: TZ_RD });
+}
+
+module.exports = {
+  normalizarFecha, validarFechaNacimiento, hoyRD, TZ_RD, formatearFechaRD, formatearFechaHoraRD, formatearHoraRD,
+};

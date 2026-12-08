@@ -169,7 +169,7 @@
                     <%= r.codigo_receta %>
                   </a>
                   <small class="d-block text-muted">
-                    <%= new Date(r.fecha_emision).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' }) %>
+                    <%= formatoFecha(r.fecha_emision, { day: '2-digit', month: 'short', year: 'numeric' }) %>
                   </small>
                 </td>
                 <td>

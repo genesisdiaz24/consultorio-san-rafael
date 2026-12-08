@@ -5,6 +5,7 @@ const db = require('../config/db');
 const { ACCIONES } = require('../services/auditoriaService');
 
 const POR_PAGINA = 100;
+const RESULTADO_TEXTO = { EXITO: 'Éxito', RECHAZADO: 'Rechazado', DENEGADO: 'Rechazado', ERROR: 'Error' };
 const FECHA_RD = `(a.fecha::timestamptz AT TIME ZONE 'America/Santo_Domingo')`;
 
 // Filtros válidos del querystring → condiciones SQL parametrizadas
@@ -29,13 +30,14 @@ function construirFiltros(q) {
   if (filtros.usuario_id) agregar('a.usuario_id = ?::int', filtros.usuario_id);
   if (filtros.modulo) agregar('a.modulo = ?', filtros.modulo);
   if (filtros.accion) agregar('a.accion = ?', filtros.accion);
-  if (filtros.resultado) agregar('a.resultado = ?', filtros.resultado);
+  // "Rechazado" incluye los accesos sin permiso registrados antes como DENEGADO
+  if (filtros.resultado) agregar('a.resultado = ANY(?::text[])', filtros.resultado === 'RECHAZADO' ? ['RECHAZADO', 'DENEGADO'] : [filtros.resultado]);
   if (filtros.entidad) agregar('a.entidad = ?', filtros.entidad);
   if (filtros.entidad_id) agregar('a.entidad_id = ?', filtros.entidad_id);
   if (filtros.texto) {
     params.push(`%${filtros.texto}%`);
     const p = `$${params.length}`;
-    cond.push(`(a.descripcion ILIKE ${p} OR a.usuario_nombre ILIKE ${p} OR a.ip ILIKE ${p} OR a.ruta ILIKE ${p})`);
+    cond.push(`(a.descripcion ILIKE ${p} OR a.usuario_nombre ILIKE ${p} OR a.ip ILIKE ${p} OR a.ruta ILIKE ${p} OR a.motivo ILIKE ${p} OR a.valor_anterior ILIKE ${p} OR a.valor_nuevo ILIKE ${p})`);
   }
   return { filtros, where: cond.length ? `WHERE ${cond.join(' AND ')}` : '', params };
 }
@@ -44,7 +46,7 @@ const SELECT = `
   SELECT a.id, TO_CHAR(${FECHA_RD}, 'YYYY-MM-DD') AS fecha_iso, TO_CHAR(${FECHA_RD}, 'HH12:MI:SS AM') AS hora,
          a.usuario_id, REGEXP_REPLACE(COALESCE(a.usuario_nombre, u.nombre, ''), '\\s*\\([^)]*\\)\\s*$', '') AS usuario_nombre,
          COALESCE(a.rol, u.rol) AS rol, a.accion, a.modulo, a.descripcion, a.entidad, a.entidad_id,
-         a.resultado, a.metodo, a.ruta, a.estado_http, a.ip, a.agente
+         a.resultado, a.metodo, a.ruta, a.estado_http, a.ip, a.agente, a.motivo, a.valor_anterior, a.valor_nuevo
   FROM auditoria a LEFT JOIN usuarios u ON u.id = a.usuario_id`;
 
 exports.index = async (req, res, next) => {
@@ -99,11 +101,12 @@ exports.csv = async (req, res, next) => {
       if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = `'${t}`;
       return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
     };
-    const lineas = [['Fecha', 'Hora', 'Usuario', 'Rol', 'Acción', 'Módulo', 'Descripción', 'Registro', 'Resultado', 'IP', 'Ruta'].join(',')];
+    const lineas = [['Fecha', 'Hora', 'Usuario', 'Rol', 'Acción', 'Módulo', 'Descripción', 'Motivo', 'Valor anterior', 'Valor nuevo', 'Registro', 'Resultado', 'IP', 'Ruta'].join(',')];
     for (const e of rows) {
       lineas.push([
         e.fecha_iso, e.hora, e.usuario_nombre || 'Sin sesión', e.rol || '', ACCIONES[e.accion] || e.accion, e.modulo,
-        e.descripcion, e.entidad ? `${e.entidad} #${e.entidad_id || ''}` : '', e.resultado, e.ip, `${e.metodo || ''} ${e.ruta || ''}`.trim(),
+        e.descripcion, e.motivo || '', e.valor_anterior || '', e.valor_nuevo || '',
+        e.entidad ? `${e.entidad} #${e.entidad_id || ''}` : '', RESULTADO_TEXTO[e.resultado] || e.resultado, e.ip, `${e.metodo || ''} ${e.ruta || ''}`.trim(),
       ].map(celda).join(','));
     }
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' });

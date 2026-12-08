@@ -3,6 +3,7 @@ const farmaciaIaService = require('../services/farmaciaIaService');
 const farmaciaChatService = require('../services/farmaciaChatService');
 const cobertura = require('../services/coberturaFarmaciaService');
 const { normalizarFecha, hoyRD } = require('../utils/fechas');
+const auditoria = require('../services/auditoriaService');
 
 // Vista del Inventario de Medicamentos con Estimación de Demanda IA y Sugerencias de Reposición
 exports.inventario = async (req, res, next) => {
@@ -31,6 +32,9 @@ exports.inventario = async (req, res, next) => {
 
     res.render('farmacia/inventario', {
       medicamentos,
+      puedeEditarPrecio: esAdmin(req),
+      motivosAjuste: MOTIVOS_AJUSTE,
+      presentaciones: PRESENTACIONES,
       analisisIa,
       q: q || '',
       estado: estado || '',
@@ -58,107 +62,202 @@ exports.obtenerEstimacionesIaJson = async (req, res) => {
   }
 };
 
-// Crear nuevo medicamento en inventario
+// ============================================================================
+// CATÁLOGO E INVENTARIO
+// Permisos: Farmacia y Administrador ven el inventario, registran medicamentos, entradas y ajustes.
+// El precio lo fija y lo cambia SOLO el Administrador (validado aquí, no solo ocultando el campo).
+// Todo cambio queda en Trazabilidad con usuario, motivo y valor anterior → nuevo.
+// ============================================================================
+
+const esAdmin = (req) => req.session.usuario && req.session.usuario.rol === 'ADMINISTRADOR';
+const dinero = (n) => `RD$ ${Number(n || 0).toFixed(2)}`;
+const fechaIso = (v) => (v ? (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : String(v).slice(0, 10)) : null);
+
+// Motivos de un ajuste de stock (obligatorio). Vencido y dañado siempre restan unidades.
+const MOTIVOS_AJUSTE = {
+  VENCIDO: { texto: 'Vencido', sentido: 'DISMINUIR' },
+  DANADO: { texto: 'Dañado', sentido: 'DISMINUIR' },
+  CONTEO_FISICO: { texto: 'Conteo físico', sentido: null },
+  DEVOLUCION: { texto: 'Devolución', sentido: null },
+  OTRO: { texto: 'Otro', sentido: null },
+};
+exports.MOTIVOS_AJUSTE = MOTIVOS_AJUSTE;
+
+const PRESENTACIONES = ['Tabletas', 'Cápsulas', 'Jarabe', 'Ampollas', 'Suspensión', 'Gotas', 'Crema / Ungüento', 'Inhalador'];
+
+// Lee un precio del formulario: undefined si no se envió, NaN si es inválido
+function leerPrecio(valor) {
+  if (valor === undefined || valor === null || String(valor).trim() === '') return undefined;
+  const n = Number(valor);
+  return Number.isFinite(n) && n >= 0 ? cobertura.redondear2(n) : NaN;
+}
+
+// Crear nuevo medicamento en el catálogo (Farmacia y Administrador)
 exports.crearMedicamento = async (req, res, next) => {
+  const volver = (msg) => { req.flash('error', msg); return res.redirect('/farmacia/inventario'); };
+  const client = await db.pool.connect();
   try {
-    const {
-      codigo,
-      nombre,
-      principio_activo,
-      presentacion,
-      concentracion,
-      stock_actual,
-      stock_minimo,
-      ubicacion,
-      lote,
-      fecha_vencimiento,
-      precio_unitario,
-    } = req.body;
+    const b = req.body;
+    const codigo = String(b.codigo || '').trim();
+    const nombre = String(b.nombre || '').trim();
+    const presentacion = String(b.presentacion || '').trim();
+    const stockInicial = b.stock_actual === undefined || b.stock_actual === '' ? 0 : Number(b.stock_actual);
+    const stockMinimo = b.stock_minimo === undefined || b.stock_minimo === '' ? 5 : Number(b.stock_minimo);
+    const lote = String(b.lote || '').trim();
 
-    const precio = precio_unitario === undefined || precio_unitario === '' ? 0 : Number(precio_unitario);
-    if (!Number.isFinite(precio) || precio < 0) {
-      req.flash('error', 'El precio unitario debe ser un número mayor o igual a 0.');
-      return res.redirect('/farmacia/inventario');
+    if (!codigo || !nombre || !presentacion) return volver('Código, nombre y presentación son obligatorios.');
+    if (!Number.isInteger(stockInicial) || stockInicial < 0) return volver('El stock inicial debe ser un número entero mayor o igual a 0.');
+    if (!Number.isInteger(stockMinimo) || stockMinimo < 0) return volver('El stock mínimo debe ser un número entero mayor o igual a 0.');
+
+    // Precio: solo el administrador lo fija. Si otro rol lo envía, se rechaza (no se ignora en silencio).
+    let precio = leerPrecio(b.precio_unitario);
+    if (Number.isNaN(precio)) return volver('El precio unitario debe ser un número mayor o igual a 0.');
+    if (!esAdmin(req) && precio !== undefined && precio > 0) {
+      return volver('Solo el administrador puede fijar el precio de un medicamento. Regístrelo sin precio y el administrador lo asignará.');
+    }
+    if (precio === undefined) precio = 0;
+
+    // Con existencias iniciales es una entrada de stock: lote y vencimiento obligatorios
+    let vencimiento = null;
+    if (stockInicial > 0 || b.fecha_vencimiento) {
+      vencimiento = normalizarFecha(String(b.fecha_vencimiento || ''));
+      if (stockInicial > 0 && !lote) return volver('Si registra existencias iniciales, el número de lote es obligatorio.');
+      if (stockInicial > 0 && !vencimiento) return volver('Si registra existencias iniciales, la fecha de vencimiento es obligatoria.');
+      if (b.fecha_vencimiento && !vencimiento) return volver('La fecha de vencimiento no es válida.');
+      if (vencimiento && vencimiento < hoyRD()) return volver('La fecha de vencimiento no puede ser una fecha pasada.');
     }
 
-    if (!codigo || !nombre || !presentacion) {
-      req.flash('error', 'Código, nombre y presentación son obligatorios.');
-      return res.redirect('/farmacia/inventario');
-    }
+    const { rows: exist } = await client.query(`SELECT id FROM medicamentos WHERE codigo = $1`, [codigo]);
+    if (exist.length > 0) return volver(`Ya existe un medicamento con el código "${codigo}".`);
 
-    // Verificar código duplicado
-    const { rows: exist } = await db.query(
-      `SELECT id FROM medicamentos WHERE codigo = $1`,
-      [codigo.trim()]
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `INSERT INTO medicamentos (codigo, nombre, principio_activo, presentacion, concentracion, stock_actual,
+                                 stock_minimo, ubicacion, lote, fecha_vencimiento, precio_unitario)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [codigo, nombre, String(b.principio_activo || '').trim() || null, presentacion,
+        String(b.concentracion || '').trim() || null, stockInicial, stockMinimo,
+        String(b.ubicacion || '').trim() || null, lote || null, vencimiento, precio]
     );
-
-    if (exist.length > 0) {
-      req.flash('error', `Ya existe un medicamento con el código "${codigo}".`);
-      return res.redirect('/farmacia/inventario');
-    }
-
-    const insertQuery = `
-      INSERT INTO medicamentos (
-        codigo, nombre, principio_activo, presentacion,
-        concentracion, stock_actual, stock_minimo, ubicacion,
-        lote, fecha_vencimiento, precio_unitario
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-      RETURNING id
-    `;
-
-    const values = [
-      codigo.trim(),
-      nombre.trim(),
-      principio_activo ? principio_activo.trim() : null,
-      presentacion.trim(),
-      concentracion ? concentracion.trim() : null,
-      parseInt(stock_actual, 10) || 0,
-      parseInt(stock_minimo, 10) || 5,
-      ubicacion ? ubicacion.trim() : null,
-      lote ? lote.trim() : null,
-      fecha_vencimiento || null,
-      cobertura.redondear2(precio),
-    ];
-
-    const result = await db.query(insertQuery, values);
-
-    // Registrar movimiento inicial de stock
-    if (parseInt(stock_actual, 10) > 0) {
-      await db.query(
+    const medId = rows[0].id;
+    if (stockInicial > 0) {
+      await client.query(
         `INSERT INTO farmacia_movimientos (medicamento_id, tipo_movimiento, cantidad, stock_anterior, stock_nuevo, motivo, usuario_id, lote, lote_vencimiento)
          VALUES ($1, 'ENTRADA_STOCK', $2, 0, $2, 'Carga inicial de inventario', $3, $4, $5)`,
-        [result.rows[0].id, parseInt(stock_actual, 10), req.session.usuario.id, lote ? lote.trim() : null, fecha_vencimiento || null]
+        [medId, stockInicial, req.session.usuario.id, lote, vencimiento]
       );
     }
+    await client.query('COMMIT');
 
-    req.flash('success', 'Medicamento registrado exitosamente en el inventario.');
-    res.redirect('/farmacia/inventario');
+    auditoria.detallar(res, {
+      entidadId: medId,
+      descripcion: `Registró el medicamento ${nombre} (${codigo})`,
+      nuevo: [`Stock: ${stockInicial}`, `Stock mínimo: ${stockMinimo}`, `Precio: ${dinero(precio)}`,
+        lote ? `Lote: ${lote}` : null, vencimiento ? `Vence: ${vencimiento}` : null].filter(Boolean).join(' · '),
+    });
+    req.flash('success', `Medicamento "${nombre}" registrado en el inventario.${!esAdmin(req) ? ' El administrador debe asignarle el precio.' : ''}`);
+    return res.redirect('/farmacia/inventario');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(error);
+  } finally {
+    client.release();
+  }
+};
+
+// Editar datos del medicamento (Farmacia y Administrador). El precio solo lo cambia el Administrador.
+exports.editarMedicamento = async (req, res, next) => {
+  const volver = (msg) => { req.flash('error', msg); return res.redirect('/farmacia/inventario'); };
+  try {
+    const med = await cargarMedicamento(req.params.id);
+    if (!med) return volver('Medicamento no encontrado.');
+    const b = req.body;
+
+    const precio = leerPrecio(b.precio_unitario);
+    if (Number.isNaN(precio)) return volver('El precio unitario debe ser un número mayor o igual a 0.');
+    const cambiaPrecio = precio !== undefined && precio !== cobertura.redondear2(Number(med.precio_unitario));
+    if (cambiaPrecio && !esAdmin(req)) {
+      // Validación en el servidor: aunque alguien envíe el campo a mano, el farmacéutico no cambia precios
+      auditoria.detallar(res, { motivo: 'Intento de cambiar el precio sin ser administrador' });
+      req.flash('error', 'Solo el administrador puede cambiar el precio de un medicamento.');
+      return res.redirect('/farmacia/inventario');
+    }
+
+    const datos = {
+      nombre: String(b.nombre || '').trim(),
+      principio_activo: String(b.principio_activo || '').trim() || null,
+      concentracion: String(b.concentracion || '').trim() || null,
+      presentacion: String(b.presentacion || '').trim(),
+      stock_minimo: Number(b.stock_minimo),
+      ubicacion: String(b.ubicacion || '').trim() || null,
+    };
+    if (!datos.nombre || !datos.presentacion) return volver('Nombre y presentación son obligatorios.');
+    if (!Number.isInteger(datos.stock_minimo) || datos.stock_minimo < 0) return volver('El stock mínimo debe ser un número entero mayor o igual a 0.');
+    if (cambiaPrecio) datos.precio_unitario = precio;
+
+    const c = auditoria.cambios(
+      { ...med, precio_unitario: dinero(med.precio_unitario) },
+      { ...datos, ...(cambiaPrecio ? { precio_unitario: dinero(precio) } : {}) },
+      { nombre: 'Nombre', principio_activo: 'Principio activo', concentracion: 'Concentración', presentacion: 'Presentación',
+        stock_minimo: 'Stock mínimo', ubicacion: 'Ubicación', precio_unitario: 'Precio' }
+    );
+    if (!c.hayCambios) {
+      auditoria.detallar(res, { omitir: true });
+      req.flash('info', `No hubo cambios en "${med.nombre}".`);
+      return res.redirect('/farmacia/inventario');
+    }
+
+    const campos = Object.keys(datos);
+    await db.query(
+      `UPDATE medicamentos SET ${campos.map((k, i) => `${k} = $${i + 1}`).join(', ')} WHERE id = $${campos.length + 1}`,
+      [...campos.map((k) => datos[k]), med.id]
+    );
+    auditoria.detallar(res, {
+      accion: cambiaPrecio ? 'CAMBIO_PRECIO' : 'ACTUALIZAR',
+      descripcion: `Editó el medicamento ${datos.nombre} (${med.codigo})${cambiaPrecio ? ' incluyendo el precio' : ''}`,
+      anterior: c.anterior,
+      nuevo: c.nuevo,
+    });
+    req.flash('success', `Medicamento "${datos.nombre}" actualizado.`);
+    return res.redirect('/farmacia/inventario');
   } catch (error) {
     next(error);
   }
 };
 
-// Movimiento de Stock: Entrada (compra/donación) o Salida por ajuste (dañado, vencido, pérdida).
+// Movimiento de Stock: ENTRADA (compra/donación, con lote y vencimiento) o AJUSTE (con motivo obligatorio).
 // Todo en una transacción con el medicamento bloqueado: el stock nunca queda negativo y el
-// movimiento queda en el Kardex con el usuario que lo hizo.
+// movimiento queda en el Kardex y en Trazabilidad con el usuario, el motivo y el stock antes → después.
 exports.ajustarStock = async (req, res, next) => {
   const volver = (tipo, msg) => { req.flash(tipo, msg); return res.redirect('/farmacia/inventario'); };
   const { id } = req.params;
-  const tipo = String(req.body.tipo || '').trim();
+  let tipo = String(req.body.tipo || '').trim();
+  if (tipo === 'SALIDA') tipo = 'AJUSTE'; // compatibilidad con el formulario anterior (salida = ajuste que resta)
   const cant = Number(req.body.cantidad);
-  const motivo = String(req.body.motivo || '').trim();
   const lote = String(req.body.lote || '').trim();
+  const comentario = String(req.body.comentario || req.body.motivo || '').trim().slice(0, 250);
 
-  if (!['ENTRADA', 'SALIDA'].includes(tipo)) return volver('error', 'Seleccione el tipo de movimiento.');
+  if (!['ENTRADA', 'AJUSTE'].includes(tipo)) return volver('error', 'Seleccione el tipo de movimiento.');
   if (!Number.isInteger(cant) || cant <= 0) return volver('error', 'La cantidad debe ser un número entero mayor que cero.');
-  if (!motivo) return volver('error', 'Indique el motivo del movimiento.');
 
   let vencimiento = null;
+  let motivoTexto;
+  let sentido = 'AUMENTAR';
   if (tipo === 'ENTRADA') {
     if (!lote) return volver('error', 'En una entrada el número de lote es obligatorio.');
     vencimiento = normalizarFecha(String(req.body.fecha_vencimiento || ''));
     if (!vencimiento) return volver('error', 'En una entrada la fecha de vencimiento es obligatoria (DD/MM/AAAA).');
     if (vencimiento < hoyRD()) return volver('error', 'La fecha de vencimiento del lote no puede ser una fecha pasada.');
+    motivoTexto = comentario || 'Entrada de stock (compra / donación)';
+  } else {
+    // Ajuste: sin motivo no se guarda
+    const clave = String(req.body.motivo_ajuste || (req.body.tipo === 'SALIDA' && comentario ? 'OTRO' : '')).trim();
+    const motivo = MOTIVOS_AJUSTE[clave];
+    if (!motivo) return volver('error', 'Seleccione el motivo del ajuste (vencido, dañado, conteo físico, devolución u otro).');
+    if (clave === 'OTRO' && !comentario) return volver('error', 'Si el motivo es "Otro", escriba un comentario que lo explique.');
+    sentido = motivo.sentido || String(req.body.sentido || (req.body.tipo === 'SALIDA' ? 'DISMINUIR' : '')).trim();
+    if (!['AUMENTAR', 'DISMINUIR'].includes(sentido)) return volver('error', 'Indique si el ajuste aumenta o disminuye las existencias.');
+    motivoTexto = comentario ? `${motivo.texto}: ${comentario}` : motivo.texto;
   }
 
   const client = await db.pool.connect();
@@ -172,18 +271,20 @@ exports.ajustarStock = async (req, res, next) => {
     const med = rows[0];
     const stockAnterior = parseInt(med.stock_actual, 10) || 0;
 
-    if (tipo === 'SALIDA' && cant > stockAnterior) {
+    if (sentido === 'DISMINUIR' && cant > stockAnterior) {
       await client.query('ROLLBACK');
-      return volver('error', `No se puede registrar la salida: ${med.nombre} tiene ${stockAnterior} unidad(es) y la salida dejaría el stock en negativo.`);
+      return volver('error', `No se puede registrar el ajuste: ${med.nombre} tiene ${stockAnterior} unidad(es) y quedaría en negativo.`);
     }
 
-    const stockNuevo = tipo === 'ENTRADA' ? stockAnterior + cant : stockAnterior - cant;
+    const stockNuevo = sentido === 'AUMENTAR' ? stockAnterior + cant : stockAnterior - cant;
+    const loteAntes = med.lote;
+    const vencAntes = fechaIso(med.fecha_vencimiento);
+    let reemplazar = false;
 
     if (tipo === 'ENTRADA') {
       // Un medicamento guarda un solo lote/vencimiento: se muestra el lote que vence primero.
       // El lote nuevo reemplaza al actual si no quedaba stock, si no había lote o si vence antes.
-      const vencActual = med.fecha_vencimiento ? new Date(med.fecha_vencimiento).toISOString().slice(0, 10) : null;
-      const reemplazar = stockAnterior === 0 || !med.lote || !vencActual || vencimiento < vencActual;
+      reemplazar = stockAnterior === 0 || !med.lote || !vencAntes || vencimiento < vencAntes;
       await client.query(
         `UPDATE medicamentos
             SET stock_actual = $1,
@@ -200,17 +301,25 @@ exports.ajustarStock = async (req, res, next) => {
       `INSERT INTO farmacia_movimientos
          (medicamento_id, tipo_movimiento, cantidad, stock_anterior, stock_nuevo, motivo, usuario_id, lote, lote_vencimiento)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [
-        id, tipo === 'ENTRADA' ? 'ENTRADA_STOCK' : 'AJUSTE', cant, stockAnterior, stockNuevo,
-        tipo === 'ENTRADA' ? motivo : `Salida por ajuste: ${motivo}`,
-        req.session.usuario.id, tipo === 'ENTRADA' ? lote : null, vencimiento,
-      ]
+      [id, tipo === 'ENTRADA' ? 'ENTRADA_STOCK' : 'AJUSTE', cant, stockAnterior, stockNuevo,
+        tipo === 'ENTRADA' ? motivoTexto : `Ajuste (${sentido === 'AUMENTAR' ? '+' : '−'}${cant}): ${motivoTexto}`,
+        req.session.usuario.id, tipo === 'ENTRADA' ? lote : null, vencimiento]
     );
     await client.query('COMMIT');
 
+    const signo = sentido === 'AUMENTAR' ? '+' : '−';
+    auditoria.detallar(res, {
+      accion: tipo === 'ENTRADA' ? 'ENTRADA_STOCK' : 'AJUSTE_STOCK',
+      descripcion: tipo === 'ENTRADA'
+        ? `Entrada de stock de ${med.nombre}: +${cant} unid. (lote ${lote}, vence ${vencimiento})`
+        : `Ajuste de stock de ${med.nombre}: ${signo}${cant} unid.`,
+      motivo: motivoTexto,
+      anterior: [`Stock: ${stockAnterior}`, reemplazar ? `Lote: ${loteAntes || '(vacío)'} (vence ${vencAntes || '—'})` : null].filter(Boolean).join(' · '),
+      nuevo: [`Stock: ${stockNuevo}`, reemplazar ? `Lote: ${lote} (vence ${vencimiento})` : null].filter(Boolean).join(' · '),
+    });
     return volver('success', tipo === 'ENTRADA'
-      ? `Entrada registrada: +${cant} unid. de ${med.nombre} (lote ${lote}). Existencias: ${stockNuevo}.`
-      : `Salida por ajuste registrada: −${cant} unid. de ${med.nombre}. Existencias: ${stockNuevo}.`);
+      ? `Entrada registrada: +${cant} unid. de ${med.nombre} (lote ${lote}). Existencias: ${stockAnterior} → ${stockNuevo}.`
+      : `Ajuste registrado (${motivoTexto}): ${signo}${cant} unid. de ${med.nombre}. Existencias: ${stockAnterior} → ${stockNuevo}.`);
   } catch (error) {
     try { await client.query('ROLLBACK'); } catch (_) {}
     next(error);
@@ -780,6 +889,10 @@ exports.procesarMensajeChat = async (req, res) => {
       cancelarAccionId,
     });
 
+    if (resultado && resultado.auditoria) {
+      auditoria.detallar(res, resultado.auditoria);
+      delete resultado.auditoria;
+    }
     return res.json(resultado);
   } catch (error) {
     console.error('[ERROR API CHAT FARMACIA]:', error);
@@ -849,6 +962,11 @@ exports.actualizarPrecio = async (req, res, next) => {
       return res.redirect(`/farmacia/inventario/${medicamento.id}/coberturas`);
     }
     await db.query(`UPDATE medicamentos SET precio_unitario = $1 WHERE id = $2`, [cobertura.redondear2(precio), medicamento.id]);
+    auditoria.detallar(res, {
+      descripcion: `Cambió el precio de ${medicamento.nombre} (${medicamento.codigo})`,
+      anterior: `Precio: ${dinero(medicamento.precio_unitario)}`,
+      nuevo: `Precio: ${dinero(precio)}`,
+    });
     req.flash('success', `Precio de "${medicamento.nombre}" actualizado a RD$ ${cobertura.redondear2(precio).toFixed(2)} por unidad.`);
     return res.redirect(`/farmacia/inventario/${medicamento.id}/coberturas`);
   } catch (error) {

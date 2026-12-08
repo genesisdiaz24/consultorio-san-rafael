@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const auditoria = require('../services/auditoriaService');
 const { liquidarArs } = require('../../public/js/liquidacion-ars');
 const imecfService = require('../services/imecfService');
 const ecfController = require('./ecfController');
@@ -478,6 +479,7 @@ exports.guardar = async (req, res, next) => {
     );
 
     // 3. Crear Receta si se incluyeron medicamentos
+    let recetaAuditoria = null;
     if (incluye_receta === 'true' || incluye_receta === 'on' || (med_nombre && med_nombre.length > 0)) {
       const codigoReceta = await siguienteCodigoReceta(client);
 
@@ -488,6 +490,7 @@ exports.guardar = async (req, res, next) => {
       );
 
       const recetaId = recetaResult[0].id;
+      recetaAuditoria = { id: recetaId, codigo: codigoReceta };
 
       // Normalizar a arreglos si solo viene un elemento
       const nombres = Array.isArray(med_nombre) ? med_nombre : (med_nombre ? [med_nombre] : []);
@@ -522,6 +525,12 @@ exports.guardar = async (req, res, next) => {
     }
 
     await client.query('COMMIT');
+    auditoria.detallar(res, {
+      entidadId: nuevaConsultaId,
+      descripcion: `Registró la consulta médica #${nuevaConsultaId} del paciente #${parseInt(paciente_id, 10)}`
+        + (recetaAuditoria ? ` y emitió la receta ${recetaAuditoria.codigo}` : ''),
+      nuevo: finalCitaId ? `Cita #${finalCitaId}: Atendida` : null,
+    });
     req.flash('success', 'Consulta e historial médico guardados exitosamente.');
     res.redirect(`/consultas/${nuevaConsultaId}`);
   } catch (error) {

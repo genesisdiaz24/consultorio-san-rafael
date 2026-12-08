@@ -60,7 +60,7 @@
                 <td>
                   <span class="fw-bold text-dark"><%= formatoFecha(c.fecha_consulta) %></span>
                   <small class="d-block text-muted">
-                    <%= new Date(c.fecha_consulta).toLocaleTimeString('es-DO', {hour:'2-digit', minute:'2-digit'}) %>
+                    <%= formatoHora(c.fecha_consulta) %>
                   </small>
                 </td>
                 <td>

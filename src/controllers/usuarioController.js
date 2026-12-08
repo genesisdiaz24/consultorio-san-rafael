@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const auditoria = require('../services/auditoriaService');
 const { hashPassword } = require('../utils/auth');
 
 // Listar usuarios del sistema
@@ -54,9 +55,10 @@ exports.crear = async (req, res, next) => {
     const insertQuery = `
       INSERT INTO usuarios (nombre, usuario, correo, contrasena, salt, rol, activo, token_version)
       VALUES ($1, $2, $3, $4, $5, $6, true, 1)
+      RETURNING id
     `;
 
-    await db.query(insertQuery, [
+    const { rows: [creado] } = await db.query(insertQuery, [
       nombre.trim(),
       usuarioLimpio,
       correo ? correo.trim().toLowerCase() : null,
@@ -65,6 +67,11 @@ exports.crear = async (req, res, next) => {
       rol,
     ]);
 
+    auditoria.detallar(res, {
+      entidadId: creado.id,
+      descripcion: `Creó el usuario "${usuarioLimpio}" (${nombre.trim()})`,
+      nuevo: `Rol: ${rol} · Estado: Activo`,
+    });
     req.flash('success', `Usuario "${usuarioLimpio}" creado exitosamente con rol ${rol}.`);
     res.redirect('/usuarios');
   } catch (error) {
@@ -83,7 +90,7 @@ exports.cambiarEstado = async (req, res, next) => {
       return res.redirect('/usuarios');
     }
 
-    const { rows } = await db.query(`SELECT activo FROM usuarios WHERE id = $1`, [id]);
+    const { rows } = await db.query(`SELECT activo, usuario FROM usuarios WHERE id = $1`, [id]);
     if (rows.length === 0) {
       req.flash('error', 'Usuario no encontrado.');
       return res.redirect('/usuarios');
@@ -91,6 +98,11 @@ exports.cambiarEstado = async (req, res, next) => {
 
     const nuevoEstado = !rows[0].activo;
     await db.query(`UPDATE usuarios SET activo = $1 WHERE id = $2`, [nuevoEstado, id]);
+    auditoria.detallar(res, {
+      descripcion: `${nuevoEstado ? 'Activó' : 'Desactivó'} el usuario "${rows[0].usuario}"`,
+      anterior: `Estado: ${rows[0].activo ? 'Activo' : 'Inactivo'}`,
+      nuevo: `Estado: ${nuevoEstado ? 'Activo' : 'Inactivo'}`,
+    });
 
     req.flash('info', `Estado del usuario actualizado a: ${nuevoEstado ? 'Activo' : 'Inactivo'}.`);
     res.redirect('/usuarios');

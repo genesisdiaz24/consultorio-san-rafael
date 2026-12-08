@@ -168,7 +168,7 @@
                 <td>
                   <span class="fw-bold font-monospace text-dark">#<%= c.consulta_id %></span>
                   <small class="d-block text-muted">
-                    <%= new Date(c.fecha_consulta).toLocaleDateString('es-DO', { day: '2-digit', month: 'short', year: 'numeric' }) %>
+                    <%= formatoFecha(c.fecha_consulta, { day: '2-digit', month: 'short', year: 'numeric' }) %>
                   </small>
                 </td>
                 <td>
@@ -184,7 +184,7 @@
                       <i class="bi bi-check-circle me-1"></i>Cita #<%= c.cita_id %> (Atendida)
                     </span>
                     <% if (c.cita_fecha) { %>
-                      <small class="d-block text-muted fs-8"><%= new Date(c.cita_fecha).toLocaleDateString('es-DO') %> <%= c.cita_hora || '' %></small>
+                      <small class="d-block text-muted fs-8"><%= formatoFecha(c.cita_fecha) %> <%= c.cita_hora || '' %></small>
                     <% } %>
                   <% } else { %>
                     <span class="badge bg-light text-muted border">Atención Directa</span>

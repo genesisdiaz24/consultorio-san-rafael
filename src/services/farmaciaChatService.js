@@ -17,6 +17,7 @@ const db = require('../config/db');
 const farmaciaIaService = require('./farmaciaIaService');
 const orientacionService = require('./farmaciaOrientacionService');
 const crypto = require('crypto');
+const { formatearFechaRD, formatearFechaHoraRD } = require('../utils/fechas');
 
 // Almacén en memoria de acciones pendientes de confirmación (expiran en 5 minutos)
 const accionesPendientes = new Map();
@@ -578,7 +579,7 @@ async function responderConsultaRecetas(texto) {
 
   let msg = `📋 **Recetas Médicas con Despacho Pendiente (${recetas.length}):**\n\n`;
   for (const r of recetas) {
-    const fecha = new Date(r.fecha_emision).toLocaleDateString('es-DO', { day: '2-digit', month: 'short' });
+    const fecha = formatearFechaRD(r.fecha_emision, { day: '2-digit', month: 'short' });
     const seguro = r.ars_nombre || 'Particular';
     msg +=
       `• **Receta \`${r.codigo_receta}\`** (${fecha})\n` +
@@ -616,7 +617,7 @@ async function responderConsultaEntregas(texto) {
   for (const e of entregas) {
     const esEntregado = e.estado_dispensacion === 'Entregado';
     const fecha = e.fecha_dispensacion
-      ? new Date(e.fecha_dispensacion).toLocaleDateString('es-DO', { hour: '2-digit', minute: '2-digit' })
+      ? formatearFechaHoraRD(e.fecha_dispensacion)
       : 'Reciente';
 
     if (esEntregado) {
@@ -655,7 +656,7 @@ async function responderConsultaMovimientos(texto) {
 
   let msg = `📑 **Últimos 10 Movimientos en Kardex de Farmacia:**\n\n`;
   for (const m of movs) {
-    const fecha = new Date(m.fecha).toLocaleString('es-DO', { dateStyle: 'short', timeStyle: 'short' });
+    const fecha = formatearFechaHoraRD(m.fecha, { dateStyle: 'short', timeStyle: 'short' });
     let tipoIcono = 'ℹ️';
     if (m.tipo_movimiento === 'SALIDA_RECETA') tipoIcono = '📤 Salida Receta';
     else if (m.tipo_movimiento === 'ENTRADA_STOCK') tipoIcono = '📥 Entrada Stock';
@@ -785,6 +786,18 @@ async function prepararAjusteStock(texto, usuario) {
   const stockAnterior = parseInt(med.stock_actual, 10) || 0;
   const diferencia = cantidadObjetivo - stockAnterior;
 
+  // Un ajuste sin motivo no se guarda (queda en Kardex y en Trazabilidad)
+  if (!motivoExtra || motivoExtra.length < 3) {
+    return {
+      success: true,
+      respuesta:
+        `Para ajustar el stock de **${med.nombre}** necesito el **motivo** del ajuste. Sin motivo no se guarda.\n\n` +
+        `Escríbelo así: *"Ajusta el stock de ${med.nombre} a ${cantidadObjetivo} por vencido"* ` +
+        `(motivos: vencido, dañado, conteo físico, devolución u otro con explicación).`,
+      tipo: 'INFO',
+    };
+  }
+
   if (diferencia === 0) {
     return {
       success: true,
@@ -806,7 +819,8 @@ async function prepararAjusteStock(texto, usuario) {
     stockAnterior,
     stockNuevo: cantidadObjetivo,
     diferencia,
-    motivo: motivoExtra ? `Ajuste vía Asistente IA: ${motivoExtra}` : `Ajuste manual solicitado por ${usuario.nombre || 'personal de farmacia'}`,
+    motivo: `Ajuste vía Asistente IA: ${motivoExtra}`,
+    motivoUsuario: motivoExtra,
     expiraEn: Date.now() + 5 * 60 * 1000,
   };
 
@@ -818,7 +832,7 @@ async function prepararAjusteStock(texto, usuario) {
     `• **Medicamento:** ${med.nombre} (\`${med.codigo}\`)\n` +
     `• **Stock Actual:** ${stockAnterior} unidades\n` +
     `• **Nuevo Stock Propuesto:** **${cantidadObjetivo} unidades** (${diferencia > 0 ? '+' : ''}${diferencia} unid.)\n` +
-    `• **Motivo de Auditoría:** ${motivoExtra || `Ajuste manual solicitado por ${usuario.nombre || 'personal de farmacia'}`}\n\n` +
+    `• **Motivo de Auditoría:** ${motivoExtra}\n\n` +
     `¿Deseas confirmar y aplicar este cambio en el inventario?`;
 
   return {
@@ -834,6 +848,7 @@ async function prepararAjusteStock(texto, usuario) {
         { etiqueta: 'Stock Anterior', valor: `${stockAnterior} unid.` },
         { etiqueta: 'Stock Nuevo', valor: `${cantidadObjetivo} unid.` },
         { etiqueta: 'Variación', valor: `${diferencia > 0 ? '+' : ''}${diferencia} unid.` },
+        { etiqueta: 'Motivo', valor: motivoExtra },
       ],
     },
   };
@@ -1126,6 +1141,16 @@ async function ejecutarAccionConfirmada(accionId, usuario) {
           `• Movimiento registrado en kardex con motivo: *"${accion.motivo}"*.\n` +
           `• Operador: ${usuario.nombre || 'Personal de Farmacia'}`,
         tipo: 'EXITO',
+        // Para Trazabilidad (el controlador lo registra con usuario, IP y fecha)
+        auditoria: {
+          accion: 'AJUSTE_STOCK',
+          entidad: 'medicamento',
+          entidadId: accion.medicamentoId,
+          descripcion: `Ajuste de stock de ${accion.medicamentoNombre} con el Asistente IA: ${accion.diferencia > 0 ? '+' : ''}${accion.diferencia} unid.`,
+          motivo: accion.motivoUsuario,
+          anterior: `Stock: ${stockPrevio}`,
+          nuevo: `Stock: ${accion.stockNuevo}`,
+        },
       };
     }
 

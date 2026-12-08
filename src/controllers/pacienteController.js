@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const auditoria = require('../services/auditoriaService');
 const { validarFechaNacimiento } = require('../utils/fechas');
 const { normalizarIdentificacion } = require('../utils/clinica');
 
@@ -134,6 +135,10 @@ exports.crear = async (req, res, next) => {
     ];
 
     const result = await db.query(insertQuery, values);
+    auditoria.detallar(res, {
+      entidadId: result.rows[0].id,
+      descripcion: `Registró al paciente ${nombre.trim()} ${apellido.trim()} (${idNormalizada})`,
+    });
     req.flash('success', 'Paciente registrado exitosamente.');
     res.redirect(`/pacientes/${result.rows[0].id}`);
   } catch (error) {
@@ -377,7 +382,33 @@ exports.actualizar = async (req, res, next) => {
       id,
     ];
 
+    const { rows: [previo] } = await db.query(
+      `SELECT p.*, a.nombre AS ars_nombre FROM pacientes p LEFT JOIN ars a ON a.id = p.ars_id WHERE p.id = $1`, [id]);
     await db.query(updateQuery, values);
+
+    // Trazabilidad: datos generales con valor anterior → nuevo; los antecedentes clínicos solo se
+    // indican como modificados (la bitácora no duplica información clínica)
+    if (previo) {
+      let arsNombre = null;
+      if (values[9]) ({ rows: [{ nombre: arsNombre } = {}] } = await db.query(`SELECT nombre FROM ars WHERE id = $1`, [values[9]]));
+      const c = auditoria.cambios(
+        { ...previo, ars: previo.ars_nombre || 'Particular' },
+        { identificacion: values[0], tipo_documento: values[1], nombre: values[2], apellido: values[3], fecha_nacimiento: values[4],
+          genero: values[5], direccion: values[6], telefono: values[7], correo: values[8], ars: arsNombre || 'Particular', numero_afiliado: values[10] },
+        { identificacion: 'Identificación', tipo_documento: 'Tipo de documento', nombre: 'Nombre', apellido: 'Apellido',
+          fecha_nacimiento: 'Nacimiento', genero: 'Género', direccion: 'Dirección', telefono: 'Teléfono', correo: 'Correo',
+          ars: 'ARS', numero_afiliado: 'No. afiliado' }
+      );
+      const clinicos = [['antecedentes_personales', antPersonales, 'antecedentes personales'], ['antecedentes_alergicos', antAlergicos, 'alergias'],
+        ['antecedentes_familiares', antFamiliares, 'antecedentes familiares']]
+        .filter(([k, v]) => (previo[k] || null) !== (v || null)).map(([, , t]) => t);
+      auditoria.detallar(res, {
+        descripcion: `Modificó la ficha de ${values[2]} ${values[3]}` + (clinicos.length ? ` (también actualizó: ${clinicos.join(', ')})` : '')
+          + (!c.hayCambios && !clinicos.length ? ' (sin cambios)' : ''),
+        anterior: c.anterior,
+        nuevo: c.nuevo,
+      });
+    }
     req.flash('success', 'Ficha del paciente actualizada con éxito.');
     res.redirect(`/pacientes/${id}`);
   } catch (error) {

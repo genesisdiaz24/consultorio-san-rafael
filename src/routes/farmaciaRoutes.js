@@ -8,8 +8,10 @@ router.get('/', (req, res) => res.redirect('/farmacia/inventario'));
 router.get('/inventario', requiereRol('FARMACIA'), farmaciaController.inventario);
 router.get('/inventario/ia-estimaciones', requiereRol('FARMACIA'), farmaciaController.obtenerEstimacionesIaJson);
 
-// Catálogo de medicamentos (Crear nuevo: exclusivo ADMINISTRADOR; Reabastecer existencias: FARMACIA)
-router.post('/inventario', requiereRol('ADMINISTRADOR'), farmaciaController.crearMedicamento);
+// Catálogo de medicamentos: Farmacia (y Administrador) registra y edita medicamentos, entradas y ajustes.
+// El precio solo lo fija el Administrador: el controlador lo valida aunque el campo llegue en el formulario.
+router.post('/inventario', requiereRol('FARMACIA'), farmaciaController.crearMedicamento);
+router.post('/inventario/:id/editar', requiereRol('FARMACIA'), farmaciaController.editarMedicamento);
 router.post('/inventario/:id/ajustar', requiereRol('FARMACIA'), farmaciaController.ajustarStock);
 
 // Precio y cobertura de ARS por medicamento: Farmacia puede verla; solo el Administrador la modifica

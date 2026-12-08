@@ -18,6 +18,9 @@ const ACCIONES = {
   CREAR: 'Registro',
   ACTUALIZAR: 'Modificación',
   ELIMINAR: 'Eliminación',
+  ENTRADA_STOCK: 'Entrada de stock',
+  AJUSTE_STOCK: 'Ajuste de stock',
+  CAMBIO_PRECIO: 'Cambio de precio',
   CONSULTAR: 'Consulta de datos clínicos',
   EXPORTAR: 'Exportación',
   ACCESO_DENEGADO: 'Acceso denegado',
@@ -27,24 +30,77 @@ function ipDe(req) {
   return String(req.ip || (req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '').slice(0, 64);
 }
 
-async function registrar(req, { usuario, accion, modulo, descripcion, entidad = null, entidadId = null, resultado = 'EXITO', estadoHttp = null }) {
+const texto = (v, max) => (v === null || v === undefined || v === '' ? null : String(v).slice(0, max));
+
+async function registrar(req, {
+  usuario, accion, modulo, descripcion, entidad = null, entidadId = null, resultado = 'EXITO', estadoHttp = null,
+  motivo = null, anterior = null, nuevo = null,
+}) {
   const u = usuario || (req.session && req.session.usuario) || null;
   try {
     await db.pool.query(
       `INSERT INTO auditoria (usuario_id, usuario_nombre, rol, accion, modulo, descripcion, entidad, entidad_id,
-                              resultado, metodo, ruta, estado_http, ip, agente)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+                              resultado, metodo, ruta, estado_http, ip, agente, motivo, valor_anterior, valor_nuevo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
       [
         u ? u.id : null, u ? u.nombre : null, u ? u.rol : null,
         accion, modulo, String(descripcion).slice(0, 1000), entidad, entidadId === null ? null : String(entidadId),
         resultado, req.method, String(req.originalUrl || '').split('?')[0].slice(0, 300), estadoHttp,
         ipDe(req), String(req.get('user-agent') || '').slice(0, 300),
+        texto(motivo, 500), texto(anterior, 1000), texto(nuevo, 1000),
       ]
     );
   } catch (error) {
     console.error('[TRAZABILIDAD] No se pudo registrar el evento:', error.message);
   }
 }
+
+/**
+ * Detalle del cambio que el controlador conoce y el middleware no: qué registro se creó, el motivo
+ * y el valor anterior → nuevo. Se guarda junto con el evento de la ruta al terminar la respuesta.
+ *   auditoria.detallar(res, { descripcion, entidadId, motivo, anterior: 'Stock: 50', nuevo: 'Stock: 48' })
+ */
+function detallar(res, detalle) {
+  res.locals.auditoria = { ...(res.locals.auditoria || {}), ...detalle };
+}
+
+// Arma "Campo: antes" / "Campo: después" solo con los campos que cambiaron
+function cambios(antes, despues, etiquetas) {
+  const a = [];
+  const n = [];
+  const fmt = (v) => (v === null || v === undefined || v === '' ? '(vacío)' : v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : String(v));
+  for (const [campo, etiqueta] of Object.entries(etiquetas)) {
+    if (!(campo in despues)) continue;
+    if (fmt(antes[campo]) === fmt(despues[campo])) continue;
+    a.push(`${etiqueta}: ${fmt(antes[campo])}`);
+    n.push(`${etiqueta}: ${fmt(despues[campo])}`);
+  }
+  return { anterior: a.join(' · ') || null, nuevo: n.join(' · ') || null, hayCambios: a.length > 0 };
+}
+
+// Nombre legible de la sección para los accesos rechazados por permisos (403)
+const SECCIONES = [
+  [/^\/farmacia\/inventario\/\d+\/(precio|coberturas)/, 'Precios y coberturas de medicamentos'],
+  [/^\/farmacia\/inventario/, 'Inventario de farmacia'],
+  [/^\/farmacia\/dispensar/, 'Dispensación de recetas'],
+  [/^\/farmacia\/movimientos/, 'Movimientos de stock (Kardex)'],
+  [/^\/farmacia\/chat/, 'Asistente IA de farmacia'],
+  [/^\/pacientes/, 'Pacientes'],
+  [/^\/citas\/sala-espera/, 'Sala de espera'],
+  [/^\/citas/, 'Agenda de citas'],
+  [/^\/consultas\/historial/, 'Historial clínico'],
+  [/^\/consultas\/recetas/, 'Recetas médicas'],
+  [/^\/consultas/, 'Consultas médicas'],
+  [/^\/ars\/cobrar/, 'Cobros'],
+  [/^\/ars\/calcular/, 'Calculadora de copago'],
+  [/^\/ars/, 'Aseguradoras (ARS)'],
+  [/^\/ecf/, 'Facturación electrónica (e-CF)'],
+  [/^\/pagos\/paypal/, 'Pagos PayPal'],
+  [/^\/usuarios/, 'Gestión de usuarios'],
+  [/^\/reportes/, 'Reportes'],
+  [/^\/auditoria/, 'Trazabilidad'],
+];
+const seccionDe = (ruta) => (SECCIONES.find(([p]) => p.test(ruta)) || [null, ruta])[1];
 
 // Catálogo de acciones: [método, patrón, módulo, acción, entidad, descripción]
 // (en las descripciones, :1 es el primer parámetro de la ruta)
@@ -73,8 +129,9 @@ const RUTAS = [
   ['POST', /^\/pagos\/paypal\/capturar-orden\/(\d+)$/, 'Pagos PayPal', 'ACTUALIZAR', 'consulta', 'Capturó el pago PayPal de la consulta #:1'],
   ['POST', /^\/pagos\/paypal\/cancelar-orden\/(\d+)$/, 'Pagos PayPal', 'ACTUALIZAR', 'consulta', 'Canceló la orden PayPal de la consulta #:1'],
   ['POST', /^\/farmacia\/inventario\/?$/, 'Farmacia', 'CREAR', 'medicamento', 'Registró un medicamento'],
-  ['POST', /^\/farmacia\/inventario\/(\d+)\/ajustar$/, 'Farmacia', 'ACTUALIZAR', 'medicamento', 'Registró un movimiento de stock del medicamento #:1'],
-  ['POST', /^\/farmacia\/inventario\/(\d+)\/precio$/, 'Farmacia', 'ACTUALIZAR', 'medicamento', 'Cambió el precio del medicamento #:1'],
+  ['POST', /^\/farmacia\/inventario\/(\d+)\/editar$/, 'Farmacia', 'ACTUALIZAR', 'medicamento', 'Editó el medicamento #:1'],
+  ['POST', /^\/farmacia\/inventario\/(\d+)\/ajustar$/, 'Farmacia', 'AJUSTE_STOCK', 'medicamento', 'Registró un movimiento de stock del medicamento #:1'],
+  ['POST', /^\/farmacia\/inventario\/(\d+)\/precio$/, 'Farmacia', 'CAMBIO_PRECIO', 'medicamento', 'Cambió el precio del medicamento #:1'],
   ['POST', /^\/farmacia\/inventario\/(\d+)\/coberturas$/, 'Farmacia', 'ACTUALIZAR', 'medicamento', 'Guardó una cobertura ARS del medicamento #:1'],
   ['POST', /^\/farmacia\/inventario\/(\d+)\/coberturas\/(\d+)\/eliminar$/, 'Farmacia', 'ELIMINAR', 'medicamento', 'Eliminó la cobertura #:2 del medicamento #:1'],
   ['POST', /^\/farmacia\/dispensar\/(\d+)\/entregar$/, 'Farmacia', 'ACTUALIZAR', 'receta_detalle', 'Entregó el medicamento recetado #:1'],
@@ -141,30 +198,40 @@ function middleware(req, res, next) {
 
     // Accesos a pantallas o acciones no permitidas para el rol
     if (estado === 403) {
+      const accionTexto = req.method === 'GET' ? 'abrir' : 'usar';
       registrar(req, {
         usuario, accion: 'ACCESO_DENEGADO', modulo: evento ? evento.modulo : moduloDe(ruta),
-        descripcion: `Intentó acceder sin permiso a ${req.method} ${ruta}`, resultado: 'DENEGADO', estadoHttp: estado,
+        descripcion: `Intentó ${accionTexto} la sección «${seccionDe(ruta)}» sin permiso (${req.method} ${ruta})`,
+        resultado: 'RECHAZADO', estadoHttp: estado,
       });
       return;
     }
+    const detalle = res.locals.auditoria || null;
     if (!evento) {
       // Cualquier otra modificación no catalogada también queda registrada
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
+      if (req.method !== 'GET' && req.method !== 'HEAD' && detalle) {
+        registrar(req, { usuario, accion: 'ACTUALIZAR', modulo: moduloDe(ruta), resultado: estado >= 400 ? 'ERROR' : 'EXITO', estadoHttp: estado, ...detalle });
+      } else if (req.method !== 'GET' && req.method !== 'HEAD') {
         registrar(req, { usuario, accion: 'ACTUALIZAR', modulo: moduloDe(ruta), descripcion: `${req.method} ${ruta}`, resultado: estado >= 400 ? 'ERROR' : 'EXITO', estadoHttp: estado });
       }
       return;
     }
     if (req.method === 'GET' && estado >= 300) return; // la consulta no llegó a mostrarse
     let resultado = 'EXITO';
-    let descripcion = evento.descripcion;
+    if (detalle && detalle.omitir) return; // el controlador ya registró el evento con todo su detalle
+    let descripcion = (detalle && detalle.descripcion) || evento.descripcion;
     if (estado >= 500) resultado = 'ERROR';
     else if (estado >= 400 || errores.length > 0) {
       resultado = 'RECHAZADO';
       if (errores.length > 0) descripcion += ` — ${errores[0]}`;
     }
-    registrar(req, { usuario, ...evento, descripcion, resultado, estadoHttp: estado });
+    // Una acción rechazada no cambió nada: se conserva el motivo pero no los valores anterior/nuevo
+    const extra = detalle ? { ...detalle } : {};
+    delete extra.descripcion;
+    if (resultado !== 'EXITO') { delete extra.anterior; delete extra.nuevo; }
+    registrar(req, { usuario, ...evento, ...extra, descripcion, resultado, estadoHttp: estado });
   });
   next();
 }
 
-module.exports = { registrar, middleware, ACCIONES, RUTAS };
+module.exports = { registrar, middleware, detallar, cambios, ACCIONES, RUTAS, SECCIONES };

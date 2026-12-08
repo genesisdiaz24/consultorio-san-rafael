@@ -4,7 +4,7 @@
   const RESULTADOS = {
     EXITO: { texto: 'Éxito', clase: 'bg-success-subtle text-success border border-success' },
     RECHAZADO: { texto: 'Rechazado', clase: 'bg-warning-subtle text-warning-emphasis border border-warning' },
-    DENEGADO: { texto: 'Denegado', clase: 'bg-danger-subtle text-danger border border-danger' },
+    DENEGADO: { texto: 'Rechazado', clase: 'bg-danger-subtle text-danger border border-danger' },
     ERROR: { texto: 'Error', clase: 'bg-danger text-white' },
   };
   const ROLES = { FARMACIA: 'Farmacéutico', ADMINISTRADOR: 'Administrador', MEDICO: 'Médico', SECRETARIA: 'Secretaría', RECEPCION: 'Recepción' };
@@ -40,7 +40,7 @@
   <div class="col-6 col-xl-3">
     <a class="text-decoration-none" href="/auditoria?accion=ACCESO_DENEGADO">
     <div class="card card-stat border-0 shadow-sm border-start border-4 border-danger h-100"><div class="card-body p-3">
-      <span class="text-muted text-uppercase fs-8 fw-semibold">Accesos denegados (24 h)</span>
+      <span class="text-muted text-uppercase fs-8 fw-semibold">Accesos sin permiso (24 h)</span>
       <h2 class="fw-bold mb-0 text-dark"><%= resumen.denegados_24h %></h2>
     </div></div></a>
   </div>
@@ -89,7 +89,7 @@
       <label for="a_resultado" class="form-label fs-8 text-uppercase fw-semibold text-muted mb-1">Resultado</label>
       <select id="a_resultado" name="resultado" class="form-select form-select-sm">
         <option value="">Todos</option>
-        <% Object.entries(RESULTADOS).forEach(function([clave, r]) { %><option value="<%= clave %>" <%= clave === filtros.resultado ? 'selected' : '' %>><%= r.texto %></option><% }); %>
+        <% Object.entries(RESULTADOS).filter(function([clave]) { return clave !== 'DENEGADO'; }).forEach(function([clave, r]) { %><option value="<%= clave %>" <%= clave === filtros.resultado ? 'selected' : '' %>><%= r.texto %></option><% }); %>
       </select>
     </div>
     <div class="col-12 col-md-6 col-xl-4">
@@ -152,6 +152,16 @@
               </td>
               <td>
                 <div class="text-dark"><%= e.descripcion %></div>
+                <% if (e.motivo) { %>
+                  <div class="fs-8 mt-1"><span class="text-muted">Motivo:</span> <strong class="text-dark"><%= e.motivo %></strong></div>
+                <% } %>
+                <% if (e.valor_anterior || e.valor_nuevo) { %>
+                  <div class="fs-8 mt-1 font-monospace">
+                    <span class="text-danger text-decoration-line-through"><%= e.valor_anterior || '—' %></span>
+                    <i class="bi bi-arrow-right mx-1 text-muted"></i>
+                    <span class="text-success fw-semibold"><%= e.valor_nuevo || '—' %></span>
+                  </div>
+                <% } %>
                 <% if (e.entidad && e.entidad_id) { %>
                   <a class="fs-8 text-teal text-decoration-none" href="/auditoria?entidad=<%= e.entidad %>&entidad_id=<%= e.entidad_id %>" title="Ver toda la trazabilidad de este registro">
                     <i class="bi bi-diagram-3 me-1"></i><%= e.entidad %> #<%= e.entidad_id %>

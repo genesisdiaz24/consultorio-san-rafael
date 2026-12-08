@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const auditoria = require('../services/auditoriaService');
 
 // Listar citas con filtros de fecha, estado o canal
 exports.listar = async (req, res, next) => {
@@ -152,7 +153,12 @@ exports.crear = async (req, res, next) => {
     ];
 
     try {
-      await db.query(insertQuery, values);
+      const { rows: [nueva] } = await db.query(insertQuery, values);
+      auditoria.detallar(res, {
+        entidadId: nueva.id,
+        descripcion: `Agendó la cita #${nueva.id} para el ${fechaNormalizada} a las ${hora}`,
+        nuevo: `Estado: Programada · Fecha: ${fechaNormalizada} ${hora}`,
+      });
     } catch (error) {
       // El mismo paciente ya tuvo una cita (aunque cancelada) en ese día y hora: restricción única de la tabla
       if (error.code === '23505') {
@@ -173,6 +179,7 @@ exports.confirmarLlegada = async (req, res, next) => {
   try {
     const { id } = req.params;
 
+    const { rows: [antes] } = await db.query(`SELECT estado FROM citas WHERE id = $1`, [id]);
     const queryText = `
       UPDATE citas
       SET estado = 'En sala de espera',
@@ -189,6 +196,7 @@ exports.confirmarLlegada = async (req, res, next) => {
       return res.redirect('/citas');
     }
 
+    auditoria.detallar(res, { anterior: `Estado: ${antes ? antes.estado : '—'}`, nuevo: 'Estado: En sala de espera' });
     req.flash(
       'success',
       '¡Llegada confirmada! El paciente ha sido puesto en Sala de Espera y el médico ha recibido la notificación de disponibilidad.'
@@ -239,7 +247,9 @@ exports.salaEspera = async (req, res, next) => {
 exports.cancelar = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const { rows: [antes] } = await db.query(`SELECT estado, fecha, hora FROM citas WHERE id = $1`, [id]);
     await db.query(`UPDATE citas SET estado = 'Cancelada' WHERE id = $1`, [id]);
+    if (antes) auditoria.detallar(res, { anterior: `Estado: ${antes.estado}`, nuevo: 'Estado: Cancelada' });
     req.flash('info', 'Cita cancelada.');
     res.redirect('/citas');
   } catch (error) {

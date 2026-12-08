@@ -10,6 +10,7 @@ const { helmetConfig, corsConfig, csrfMiddleware } = require('./middleware/secur
 const { verificarInactividad, requiereAutenticacion } = require('./middleware/auth');
 const { liquidarArs } = require('../public/js/liquidacion-ars');
 const { tieneAlergias, calcularEdad, TIPOS_SANGRE, formatearCedula } = require('./utils/clinica');
+const { formatearFechaRD, formatearFechaHoraRD, formatearHoraRD } = require('./utils/fechas');
 
 const app = express();
 const esProduccion = process.env.NODE_ENV === 'production';
@@ -131,32 +132,10 @@ app.use((req, res, next) => {
   res.locals.TIPOS_SANGRE = TIPOS_SANGRE;
   res.locals.formatearCedula = formatearCedula;
 
-  // Helper para formatear fechas
-  res.locals.formatoFecha = (fecha) => {
-    if (!fecha) return 'N/A';
-    try {
-      const d = new Date(fecha);
-      return d.toLocaleDateString('es-DO', { year: 'numeric', month: 'short', day: 'numeric' });
-    } catch (_) {
-      return String(fecha);
-    }
-  };
-
-  res.locals.formatoFechaHora = (fecha) => {
-    if (!fecha) return 'N/A';
-    try {
-      const d = new Date(fecha);
-      return d.toLocaleString('es-DO', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch (_) {
-      return String(fecha);
-    }
-  };
+  // Fechas siempre en hora de República Dominicana (ver src/utils/fechas.js)
+  res.locals.formatoFecha = formatearFechaRD;
+  res.locals.formatoFechaHora = formatearFechaHoraRD;
+  res.locals.formatoHora = formatearHoraRD;
 
   next();
 });
