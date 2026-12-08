@@ -47,9 +47,16 @@ async function ultimoEvento(admin, texto) {
   for (const [rol, [u, p]] of Object.entries(CUENTAS)) {
     c[rol] = new Cliente();
     const r = await c[rol].login(u, p);
-    if (r.loc === '/login/verificacion') throw new Error(`La cuenta ${u} tiene la verificación en 2 pasos activa: desactívela para correr la prueba.`);
+    if (r.loc === '/login/verificacion') {
+      if (rol === 'FARMACIA' || rol === 'ADMINISTRADOR') throw new Error(`La cuenta ${u} tiene la verificación en 2 pasos activa: desactívela para correr la prueba.`);
+      console.log(`(La cuenta ${u} tiene verificación en 2 pasos: se omite en esta prueba)`);
+      delete c[rol];
+    }
   }
-  const { FARMACIA: farm, ADMINISTRADOR: admin, MEDICO: med } = c;
+  const { FARMACIA: farm, ADMINISTRADOR: admin } = c;
+  // Un rol sin permiso de farmacia para comprobar el 403 (médico, o secretaría si el médico tiene 2 pasos)
+  const [rolSinPermiso, med] = c.MEDICO ? ['MEDICO', c.MEDICO] : ['SECRETARIA', c.SECRETARIA];
+  const nombreSinPermiso = rolSinPermiso === 'MEDICO' ? /Morales/ : /Laura/;
 
   console.log('\n1. El farmacéutico entra al inventario');
   let r = await farm.get('/farmacia/inventario');
@@ -67,9 +74,9 @@ async function ultimoEvento(admin, texto) {
   let ev = await ultimoEvento(admin, `/farmacia/inventario/${primerId}/precio`);
   check(/Rechazado/.test(ev) && /Carlos/.test(ev) && /Precios y coberturas de medicamentos/.test(ev), `403 queda en Trazabilidad como "Rechazado" con usuario y sección → ${ev.slice(0, 160)}`);
   r = await med.get('/farmacia/inventario');
-  check(r.status === 403, 'Médico → Inventario: 403');
+  check(r.status === 403, `${rolSinPermiso} → Inventario: 403`);
   ev = await ultimoEvento(admin, 'Inventario de farmacia');
-  check(/Rechazado/.test(ev) && /Morales/.test(ev), `Acceso del médico queda como Rechazado → ${ev.slice(0, 140)}`);
+  check(/Rechazado/.test(ev) && nombreSinPermiso.test(ev), `Acceso de ${rolSinPermiso} queda como Rechazado → ${ev.slice(0, 140)}`);
 
   if (!SOLO_LECTURA) {
     const db = require('../src/config/db');
