@@ -292,6 +292,31 @@ const MIGRACIONES = [
       ALTER TABLE auditoria ADD COLUMN IF NOT EXISTS valor_nuevo TEXT;
     `,
   },
+  {
+    // Módulo de Respaldo: historial de backups .sql (manuales, automáticos diarios y restauraciones)
+    nombre: '2026-12-respaldos',
+    sql: `
+      CREATE TABLE IF NOT EXISTS respaldos (
+        id SERIAL PRIMARY KEY,
+        fecha TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('MANUAL', 'AUTOMATICO', 'PRE_RESTAURACION', 'RESTAURACION')),
+        usuario_id INTEGER REFERENCES usuarios(id),
+        usuario_nombre VARCHAR(150),
+        archivo VARCHAR(200),
+        ubicacion TEXT,                       -- gs://bucket/objeto o ruta local
+        tamano_bytes BIGINT,
+        sha256 CHAR(64),
+        estado VARCHAR(10) NOT NULL DEFAULT 'EN_CURSO' CHECK (estado IN ('EN_CURSO', 'EXITO', 'ERROR')),
+        error TEXT,
+        duracion_ms INTEGER,
+        ip VARCHAR(64),
+        disponible BOOLEAN NOT NULL DEFAULT false, -- el archivo sigue guardado y se puede descargar
+        restaurado_desde INTEGER                   -- en una restauración: el respaldo que se aplicó
+      );
+      CREATE INDEX IF NOT EXISTS idx_respaldos_fecha ON respaldos(fecha DESC);
+      CREATE INDEX IF NOT EXISTS idx_respaldos_sha ON respaldos(sha256);
+    `,
+  },
 ];
 
 async function ejecutarMigraciones() {

@@ -21,3 +21,6 @@ Thumbs.db
 .vscode/
 .idea/
 
+
+# Respaldos .sql generados en desarrollo (en producción se guardan en Cloud Storage)
+respaldos-locales/

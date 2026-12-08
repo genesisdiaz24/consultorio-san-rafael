@@ -19,3 +19,4 @@ cloudbuild.yaml
 *.pfx
 *.pem
 *.key
+respaldos-locales

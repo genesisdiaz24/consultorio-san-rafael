@@ -148,6 +148,8 @@ app.use(require('./services/auditoriaService').middleware);
 const authRoutes = require('./routes/authRoutes');
 const paypalController = require('./controllers/paypalController');
 app.post('/api/paypal/webhook', paypalController.recibirWebhook);
+// Respaldo automático diario (Cloud Scheduler): sin sesión, protegido con token secreto
+app.post('/api/respaldos/automatico', require('./controllers/respaldoController').automatico);
 app.use('/', authRoutes);
 
 // 11. Middleware de Autenticación Obligatoria para Todas las Rutas Internas
@@ -166,6 +168,7 @@ const paypalRoutes = require('./routes/paypalRoutes');
 const reporteRoutes = require('./routes/reporteRoutes');
 const cuentaRoutes = require('./routes/cuentaRoutes');
 const auditoriaRoutes = require('./routes/auditoriaRoutes');
+const respaldoRoutes = require('./routes/respaldoRoutes');
 
 app.use('/', indexRoutes);
 app.use('/usuarios', usuarioRoutes);
@@ -179,6 +182,7 @@ app.use('/pagos/paypal', paypalRoutes);
 app.use('/reportes', reporteRoutes);
 app.use('/cuenta', cuentaRoutes);
 app.use('/auditoria', auditoriaRoutes);
+app.use('/respaldos', respaldoRoutes);
 
 // 13. Manejo de Ruta No Encontrada (404)
 app.use((req, res) => {

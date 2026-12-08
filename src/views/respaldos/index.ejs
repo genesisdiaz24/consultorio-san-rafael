@@ -1,0 +1,222 @@
+<%- include('../partials/header') %>
+
+<%
+  const TIPOS = {
+    MANUAL: { texto: 'Manual', clase: 'bg-primary-subtle text-primary border border-primary', icono: 'bi-hand-index' },
+    AUTOMATICO: { texto: 'Automático diario', clase: 'bg-teal-subtle text-teal border border-teal', icono: 'bi-clock-history' },
+    PRE_RESTAURACION: { texto: 'Seguridad (antes de restaurar)', clase: 'bg-secondary-subtle text-secondary border border-secondary', icono: 'bi-shield-check' },
+    RESTAURACION: { texto: 'Restauración', clase: 'bg-warning-subtle text-warning-emphasis border border-warning', icono: 'bi-arrow-counterclockwise' },
+  };
+  const ESTADOS = {
+    EXITO: { texto: 'Éxito', clase: 'bg-success-subtle text-success border border-success' },
+    ERROR: { texto: 'Error', clase: 'bg-danger-subtle text-danger border border-danger' },
+    EN_CURSO: { texto: 'En curso', clase: 'bg-light text-secondary border' },
+  };
+%>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
+  <div>
+    <h1 class="h3 fw-bold text-dark mb-1"><i class="bi bi-database-down text-teal me-2"></i>Respaldo de la base de datos</h1>
+    <p class="text-muted mb-0">Copias completas en formato <code>.sql</code> (estructura y datos de PostgreSQL), restaurables con <code>psql</code>.</p>
+  </div>
+  <form action="/respaldos/generar" method="POST" id="formGenerar" class="d-print-none">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <button type="submit" class="btn btn-teal fw-semibold shadow-sm" id="btnGenerar" <%= estado.disponible ? '' : 'disabled' %>>
+      <i class="bi bi-database-add me-1"></i> Generar backup
+    </button>
+  </form>
+</div>
+
+<% if (!estado.disponible) { %>
+  <div class="alert alert-danger"><i class="bi bi-exclamation-octagon me-1"></i>El servidor no tiene instaladas las herramientas de PostgreSQL (<code>pg_dump</code> / <code>psql</code>). No se pueden generar ni restaurar respaldos.</div>
+<% } %>
+
+<!-- Resumen -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="card border-0 shadow-sm border-start border-4 border-teal h-100"><div class="card-body p-3">
+      <span class="text-muted text-uppercase fs-8 fw-semibold">Último respaldo</span>
+      <div class="fw-bold text-dark mt-1"><%= resumen.ultimo ? formatoFechaHora(resumen.ultimo) : 'Ninguno aún' %></div>
+    </div></div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="card border-0 shadow-sm border-start border-4 border-success h-100"><div class="card-body p-3">
+      <span class="text-muted text-uppercase fs-8 fw-semibold">Automático diario</span>
+      <div class="fw-bold text-dark mt-1">
+        <% if (estado.automaticoConfigurado) { %>
+          <%= resumen.automaticos_guardados %> de <%= estado.conservarAutomaticos %> guardados
+          <small class="d-block text-muted fw-normal fs-8">Último: <%= resumen.ultimo_automatico ? formatoFechaHora(resumen.ultimo_automatico) : 'pendiente (2:00 a. m.)' %></small>
+        <% } else { %>
+          <span class="text-muted fw-normal">No configurado en este servidor</span>
+        <% } %>
+      </div>
+    </div></div>
+  </div>
+  <div class="col-12 col-xl-6">
+    <div class="card border-0 shadow-sm border-start border-4 border-primary h-100"><div class="card-body p-3">
+      <span class="text-muted text-uppercase fs-8 fw-semibold">Dónde se guardan</span>
+      <div class="fw-semibold text-dark mt-1 text-break"><i class="bi <%= estado.enNube ? 'bi-cloud-check text-primary' : 'bi-hdd' %> me-1"></i><%= estado.almacenamiento %></div>
+      <small class="text-muted fs-8">Se conservan los últimos <%= estado.conservarAutomaticos %> automáticos. Los manuales y los de seguridad se guardan siempre.</small>
+    </div></div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Historial -->
+  <div class="col-12 col-xxl-8">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white border-0 pt-3"><span class="fw-semibold text-dark"><i class="bi bi-list-check me-1"></i>Historial de respaldos</span></div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover table-sm align-middle mb-0">
+            <thead class="table-light fs-8 text-uppercase">
+              <tr>
+                <th class="px-3">Fecha y hora</th>
+                <th>Tipo</th>
+                <th>Archivo</th>
+                <th>Usuario</th>
+                <th class="text-end">Tamaño</th>
+                <th class="text-center">Estado</th>
+                <th class="text-end px-3">Acción</th>
+              </tr>
+            </thead>
+            <tbody class="fs-7">
+              <% if (historial.length === 0) { %>
+                <tr><td colspan="7" class="text-center py-5 text-muted"><i class="bi bi-database fs-1 d-block mb-2 text-teal-light"></i>Aún no hay respaldos. Pulse <strong>Generar backup</strong>.</td></tr>
+              <% } %>
+              <% historial.forEach(function(r) { const t = TIPOS[r.tipo] || TIPOS.MANUAL; const e = ESTADOS[r.estado] || ESTADOS.EN_CURSO; %>
+                <tr>
+                  <td class="px-3 text-nowrap">
+                    <span class="fw-semibold text-dark"><%= formatoFecha(r.fecha_iso + 'T12:00:00') %></span>
+                    <small class="d-block text-muted font-monospace"><%= r.hora %></small>
+                  </td>
+                  <td><span class="badge <%= t.clase %> text-wrap text-start"><i class="bi <%= t.icono %> me-1"></i><%= t.texto %></span></td>
+                  <td class="font-monospace fs-8 text-break">
+                    <%= r.archivo || '—' %>
+                    <% if (r.tipo === 'RESTAURACION' && r.restaurado_desde) { %><small class="d-block text-muted">desde el respaldo #<%= r.restaurado_desde %></small><% } %>
+                  </td>
+                  <td class="text-nowrap"><%= (r.usuario_nombre || '').replace(/\s*\([^)]*\)\s*$/, '') || '—' %></td>
+                  <td class="text-end text-nowrap"><%= r.tamano_bytes ? tamanoTexto(r.tamano_bytes) : '—' %></td>
+                  <td class="text-center">
+                    <span class="badge <%= e.clase %>" <% if (r.error) { %>title="<%= r.error %>"<% } %>><%= e.texto %></span>
+                    <% if (r.error) { %><small class="d-block text-danger fs-8 text-start mt-1" style="max-width: 18rem;"><%= r.error.slice(0, 160) %></small><% } %>
+                  </td>
+                  <td class="text-end px-3 text-nowrap">
+                    <% if (r.estado === 'EXITO' && r.disponible && r.tipo !== 'RESTAURACION') { %>
+                      <a href="/respaldos/<%= r.id %>/descargar" class="btn btn-sm btn-outline-teal"><i class="bi bi-download me-1"></i>Descargar</a>
+                    <% } else if (r.estado === 'EXITO' && r.tipo !== 'RESTAURACION') { %>
+                      <small class="text-muted">Eliminado (retención)</small>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Restaurar -->
+  <div class="col-12 col-xxl-4">
+    <div class="card border-0 shadow-sm border-top border-4 border-danger">
+      <div class="card-body p-4">
+        <h2 class="h6 fw-bold text-danger mb-2"><i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar desde .sql</h2>
+        <p class="fs-7 text-muted mb-3">
+          Reemplaza <strong>todos los datos actuales</strong> por los del respaldo. Antes se guarda automáticamente un respaldo de seguridad
+          del estado actual. Solo se aceptan respaldos generados por este sistema y sin modificar. La bitácora de Trazabilidad no se pierde.
+        </p>
+
+        <% if (!tiene2fa) { %>
+          <div class="alert alert-warning fs-7 mb-0">
+            <i class="bi bi-shield-exclamation me-1"></i>Para restaurar se exige la contraseña y el código de verificación en 2 pasos.
+            <a href="/cuenta/seguridad" class="alert-link">Active la verificación en 2 pasos</a> en su cuenta primero.
+          </div>
+        <% } else { %>
+          <form id="formRestaurar" class="d-flex flex-column gap-3" novalidate>
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <div>
+              <label for="resArchivo" class="form-label fs-7 fw-semibold mb-1">Archivo del respaldo (.sql) <span class="text-danger">*</span></label>
+              <input type="file" id="resArchivo" name="archivo" accept=".sql" class="form-control form-control-sm" required>
+            </div>
+            <div>
+              <label for="resClave" class="form-label fs-7 fw-semibold mb-1">Su contraseña <span class="text-danger">*</span></label>
+              <input type="password" id="resClave" name="contrasena" class="form-control form-control-sm" autocomplete="current-password" required>
+            </div>
+            <div>
+              <label for="resCodigo" class="form-label fs-7 fw-semibold mb-1">Código de verificación en 2 pasos <span class="text-danger">*</span></label>
+              <input type="text" id="resCodigo" name="codigo" class="form-control form-control-sm font-monospace" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" autocomplete="one-time-code" required>
+            </div>
+            <div>
+              <label for="resConfirmar" class="form-label fs-7 fw-semibold mb-1">Escriba <code>RESTAURAR</code> para confirmar <span class="text-danger">*</span></label>
+              <input type="text" id="resConfirmar" name="confirmacion" class="form-control form-control-sm" autocomplete="off" required>
+            </div>
+            <div id="resMensaje" class="alert d-none fs-7 mb-0" role="alert"></div>
+            <button type="submit" class="btn btn-danger fw-semibold" id="btnRestaurar"><i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar base de datos</button>
+          </form>
+        <% } %>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // Generar: evitar doble clic mientras se crea el archivo
+  const formGen = document.getElementById('formGenerar');
+  formGen.addEventListener('submit', function () {
+    const b = document.getElementById('btnGenerar');
+    b.disabled = true;
+    b.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span> Generando...';
+  });
+
+  // Recién generado: iniciar la descarga
+  <% if (descargar) { %>
+    setTimeout(function () { window.location.href = '/respaldos/<%= descargar %>/descargar'; }, 600);
+    if (window.history && history.replaceState) history.replaceState(null, '', '/respaldos');
+  <% } %>
+
+  const form = document.getElementById('formRestaurar');
+  if (!form) return;
+  const msg = document.getElementById('resMensaje');
+  const mostrar = (tipo, texto) => { msg.className = 'alert fs-7 mb-0 alert-' + tipo; msg.textContent = texto; };
+
+  form.addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    if (!form.checkValidity()) { form.classList.add('was-validated'); return; }
+    if (document.getElementById('resConfirmar').value.trim().toUpperCase() !== 'RESTAURAR') {
+      mostrar('warning', 'Escriba RESTAURAR para confirmar.'); return;
+    }
+    const nombre = document.getElementById('resArchivo').files[0].name;
+    if (!confirm('¿Restaurar la base de datos desde "' + nombre + '"?\n\nTodos los datos actuales serán reemplazados por los del respaldo (antes se guardará una copia de seguridad).')) return;
+
+    const btn = document.getElementById('btnRestaurar');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span> Restaurando... no cierre la página';
+    mostrar('info', 'Restaurando la base de datos. Puede tardar unos segundos.');
+    try {
+      const datos = new FormData(form);
+      const r = await fetch('/respaldos/restaurar', {
+        method: 'POST',
+        body: datos,
+        headers: { 'X-CSRF-Token': datos.get('_csrf'), Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      const j = await r.json().catch(function () { return { ok: false, mensaje: 'Respuesta inesperada del servidor (HTTP ' + r.status + ').' }; });
+      if (j.ok) {
+        mostrar('success', j.mensaje + '. Recargando...');
+        setTimeout(function () { window.location.href = '/respaldos'; }, 1500);
+        return;
+      }
+      mostrar('danger', j.mensaje || 'No se pudo restaurar.');
+    } catch (e) {
+      mostrar('danger', 'Error de conexión: ' + e.message);
+    }
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i>Restaurar base de datos';
+    document.getElementById('resCodigo').value = '';
+  });
+})();
+</script>
+
+<%- include('../partials/footer') %>

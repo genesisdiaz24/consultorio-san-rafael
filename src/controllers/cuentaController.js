@@ -178,3 +178,7 @@ exports.desactivar = async (req, res, next) => {
     next(error);
   }
 };
+
+// Reutilizados por la restauración de respaldos (exige contraseña + código de la app)
+exports.cargarUsuario = cargarUsuario;
+exports.validarSegundoFactor = validarSegundoFactor;

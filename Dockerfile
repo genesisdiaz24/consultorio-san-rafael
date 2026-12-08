@@ -6,6 +6,13 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
+# Cliente de PostgreSQL 16 (misma versión que Cloud SQL) para el módulo de Respaldo:
+# pg_dump genera el .sql y psql lo restaura. La compilación falla si no quedan instalados.
+RUN apk add --no-cache postgresql16-client \
+    && /usr/libexec/postgresql16/pg_dump --version \
+    && /usr/libexec/postgresql16/psql --version
+ENV PG_BIN_DIR=/usr/libexec/postgresql16
+
 # Instalar solo dependencias de producción (capa cacheada si package*.json no cambia)
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force

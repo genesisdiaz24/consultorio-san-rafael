@@ -21,6 +21,9 @@ const ACCIONES = {
   ENTRADA_STOCK: 'Entrada de stock',
   AJUSTE_STOCK: 'Ajuste de stock',
   CAMBIO_PRECIO: 'Cambio de precio',
+  RESPALDO_GENERAR: 'Generación de respaldo',
+  RESPALDO_DESCARGAR: 'Descarga de respaldo',
+  RESPALDO_RESTAURAR: 'Restauración de respaldo',
   CONSULTAR: 'Consulta de datos clínicos',
   EXPORTAR: 'Exportación',
   ACCESO_DENEGADO: 'Acceso denegado',
@@ -99,6 +102,7 @@ const SECCIONES = [
   [/^\/usuarios/, 'Gestión de usuarios'],
   [/^\/reportes/, 'Reportes'],
   [/^\/auditoria/, 'Trazabilidad'],
+  [/^\/respaldos/, 'Respaldo de la base de datos'],
 ];
 const seccionDe = (ruta) => (SECCIONES.find(([p]) => p.test(ruta)) || [null, ruta])[1];
 
@@ -137,6 +141,9 @@ const RUTAS = [
   ['POST', /^\/farmacia\/dispensar\/(\d+)\/entregar$/, 'Farmacia', 'ACTUALIZAR', 'receta_detalle', 'Entregó el medicamento recetado #:1'],
   ['POST', /^\/farmacia\/dispensar\/(\d+)\/no-entregar$/, 'Farmacia', 'ACTUALIZAR', 'receta_detalle', 'Registró como no entregado el medicamento recetado #:1'],
   ['POST', /^\/farmacia\/chat\/mensaje$/, 'Farmacia', 'CONSULTAR', null, 'Consultó al Asistente IA de farmacia'],
+  ['POST', /^\/respaldos\/generar$/, 'Respaldo', 'RESPALDO_GENERAR', 'respaldo', 'Generó un respaldo de la base de datos'],
+  ['GET', /^\/respaldos\/(\d+)\/descargar$/, 'Respaldo', 'RESPALDO_DESCARGAR', 'respaldo', 'Descargó el respaldo #:1'],
+  ['POST', /^\/respaldos\/restaurar$/, 'Respaldo', 'RESPALDO_RESTAURAR', 'respaldo', 'Restauró la base de datos desde un respaldo'],
   ['POST', /^\/usuarios\/?$/, 'Usuarios', 'CREAR', 'usuario', 'Creó un usuario'],
   ['POST', /^\/usuarios\/(\d+)\/estado$/, 'Usuarios', 'ACTUALIZAR', 'usuario', 'Activó o desactivó el usuario #:1'],
   ['POST', /^\/usuarios\/(\d+)\/2fa\/restablecer$/, 'Usuarios', 'SEGURIDAD', 'usuario', 'Restableció la verificación en 2 pasos del usuario #:1'],
@@ -149,12 +156,12 @@ const RUTAS = [
 ];
 
 // Rutas con registro explícito en su controlador o sin valor de auditoría
-const EXCLUIDAS = /^\/(login|logout|recuperar-contrasena|restablecer-contrasena|api\/session|cuenta\/seguridad|api\/paypal\/webhook)/;
+const EXCLUIDAS = /^\/(login|logout|recuperar-contrasena|restablecer-contrasena|api\/session|cuenta\/seguridad|api\/paypal\/webhook|api\/respaldos)/;
 
 // Módulo por el primer segmento de la ruta (para accesos denegados y acciones no catalogadas)
 const MODULOS = {
   pacientes: 'Pacientes', citas: 'Citas', consultas: 'Consultas', farmacia: 'Farmacia', ars: 'ARS',
-  ecf: 'Facturación e-CF', pagos: 'Pagos PayPal', usuarios: 'Usuarios', reportes: 'Reportes', auditoria: 'Trazabilidad',
+  ecf: 'Facturación e-CF', pagos: 'Pagos PayPal', usuarios: 'Usuarios', reportes: 'Reportes', auditoria: 'Trazabilidad', respaldos: 'Respaldo',
 };
 const moduloDe = (ruta) => MODULOS[ruta.split('/')[1]] || 'Sistema';
 

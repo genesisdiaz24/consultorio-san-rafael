@@ -13,6 +13,7 @@ substitutions:
   _DB_USER: postgres
   _RUN_SA: consultorio-run                 # cuenta de servicio con la que corre la app
   _SMTP_USER: paezp2420@gmail.com         # Gmail del consultorio (la contraseña va en Secret Manager: smtp-pass)
+  _BACKUP_BUCKET: consultorio-san-rafael-respaldos   # Cloud Storage: respaldos .sql (privado)
   _TAG: manual
 
 options:
@@ -59,6 +60,6 @@ steps:
       - --add-cloudsql-instances=$PROJECT_ID:${_REGION}:${_SQL_INSTANCE}
       # Separador "^|^" porque la dirección del consultorio contiene comas
       - >-
-        --set-env-vars=^|^NODE_ENV=production|DB_HOST=/cloudsql/$PROJECT_ID:${_REGION}:${_SQL_INSTANCE}|DB_PORT=5432|DB_NAME=${_DB_NAME}|DB_USER=${_DB_USER}|CLINIC_NAME=Consultorio Médico San Rafael|CLINIC_PHONE=(809) 555-0199|CLINIC_ADDRESS=Av. San Rafael #102, Santiago de los Caballeros|IMECF_API_BASE_URL=https://ecf-platform-backend-50801509587.us-central1.run.app|ECF_AMBIENTE=TesteCF|IMECF_ALLOW_PRODUCTION=false|ECF_DEFAULT_INDICADOR_FACTURACION=4|ECF_SIMULATION_MODE=false|ECF_REQUEST_TIMEOUT_MS=20000|PAYPAL_ENV=sandbox|PAYPAL_CLIENT_ID=COLOCAR_PAYPAL_CLIENT_ID_SANDBOX|PAYPAL_WEBHOOK_ID=COLOCAR_PAYPAL_WEBHOOK_ID_SANDBOX|PAYPAL_CURRENCY=USD|PAYPAL_DOP_TO_USD_RATE=60.00|PAYPAL_SIMULATION_MODE=false|SMTP_HOST=smtp.gmail.com|SMTP_PORT=587|SMTP_USER=${_SMTP_USER}|SMTP_FROM=${_SMTP_USER}|SMTP_FROM_NAME=Consultorio San Rafael
-      - --set-secrets=SESSION_SECRET=session-secret:latest,DB_PASSWORD=db-password:latest,IMECF_API_KEY=imecf-api-key:latest,PAYPAL_CLIENT_SECRET=paypal-client-secret:latest,SMTP_PASS=smtp-pass:latest
+        --set-env-vars=^|^NODE_ENV=production|DB_HOST=/cloudsql/$PROJECT_ID:${_REGION}:${_SQL_INSTANCE}|DB_PORT=5432|DB_NAME=${_DB_NAME}|DB_USER=${_DB_USER}|CLINIC_NAME=Consultorio Médico San Rafael|CLINIC_PHONE=(809) 555-0199|CLINIC_ADDRESS=Av. San Rafael #102, Santiago de los Caballeros|IMECF_API_BASE_URL=https://ecf-platform-backend-50801509587.us-central1.run.app|ECF_AMBIENTE=TesteCF|IMECF_ALLOW_PRODUCTION=false|ECF_DEFAULT_INDICADOR_FACTURACION=4|ECF_SIMULATION_MODE=false|ECF_REQUEST_TIMEOUT_MS=20000|PAYPAL_ENV=sandbox|PAYPAL_CLIENT_ID=COLOCAR_PAYPAL_CLIENT_ID_SANDBOX|PAYPAL_WEBHOOK_ID=COLOCAR_PAYPAL_WEBHOOK_ID_SANDBOX|PAYPAL_CURRENCY=USD|PAYPAL_DOP_TO_USD_RATE=60.00|PAYPAL_SIMULATION_MODE=false|SMTP_HOST=smtp.gmail.com|SMTP_PORT=587|SMTP_USER=${_SMTP_USER}|SMTP_FROM=${_SMTP_USER}|SMTP_FROM_NAME=Consultorio San Rafael|BACKUP_BUCKET=${_BACKUP_BUCKET}
+      - --set-secrets=SESSION_SECRET=session-secret:latest,DB_PASSWORD=db-password:latest,IMECF_API_KEY=imecf-api-key:latest,PAYPAL_CLIENT_SECRET=paypal-client-secret:latest,SMTP_PASS=smtp-pass:latest,BACKUP_CRON_TOKEN=backup-cron-token:latest
 
