@@ -22,204 +22,159 @@
   const ruta = (typeof pathActual !== 'undefined' && pathActual) ? pathActual : '';
 %>
 
-<!-- Barra de navegación responsiva (Adaptada a computadoras y teléfonos) -->
-<nav class="navbar navbar-expand-lg navbar-dark bg-teal sticky-top shadow-sm">
-  <div class="container-fluid px-3 px-lg-4">
+<!-- Barra de navegación responsiva: una sola fila en pantallas ≥ 1280 px; menú ☰ en pantallas más pequeñas -->
+<%
+  // Ayudas de la barra (solo diseño: las rutas y los permisos por rol no cambian)
+  const activo = (cond) => (cond ? 'active' : '');
+  const ROL_TEXTO = { ADMINISTRADOR: 'Administrador', MEDICO: 'Médico', SECRETARIA: 'Secretaría', RECEPCION: 'Recepción', FARMACIA: 'Farmacia' };
+  const ROL_CLASE = { ADMINISTRADOR: 'bg-dark', MEDICO: 'bg-success', SECRETARIA: 'bg-primary', RECEPCION: 'bg-primary', FARMACIA: 'bg-warning text-dark' };
+  const nombreCorto = usuario ? String(usuario.nombre || '').replace(/\s*\([^)]*\)\s*$/, '') : '';
+%>
+<nav class="navbar navbar-dark bg-teal sticky-top shadow-sm barra-principal">
+  <div class="container-fluid px-3 px-xxl-4">
     <a class="navbar-brand d-flex align-items-center gap-2 fw-bold" href="/">
       <span class="brand-icon"><i class="bi bi-hospital"></i></span>
-      <div class="d-flex flex-column lh-1">
+      <span class="d-flex flex-column lh-1">
         <span class="fs-5">San Rafael</span>
-        <small class="fs-8 text-teal-light text-uppercase">Consultorio Médico</small>
-      </div>
+        <small class="fs-8 text-teal-light text-uppercase brand-subtitulo">Consultorio Médico</small>
+      </span>
     </a>
 
     <% if (usuario) { %>
-      <!-- Botón hamburguesa para teléfonos móviles -->
+      <!-- Botón hamburguesa (pantallas pequeñas) -->
       <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navSanRafael" aria-controls="navSanRafael" aria-expanded="false" aria-label="Abrir menú de navegación">
         <span class="navbar-toggler-icon"></span>
       </button>
 
       <div class="collapse navbar-collapse" id="navSanRafael">
-        <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3 gap-lg-1">
-          
+        <ul class="navbar-nav nav-principal me-auto">
+
           <!-- Panel Principal (Todos los roles) -->
           <li class="nav-item">
-            <a class="nav-link <%= ruta === '/' ? 'active fw-semibold' : '' %>" href="/">
-              <i class="bi bi-speedometer2 me-1"></i> Panel
-            </a>
+            <a class="nav-link <%= activo(ruta === '/') %>" href="/"><i class="bi bi-speedometer2"></i><span>Panel</span></a>
           </li>
 
-          <!-- 1. MÓDULOS DE SECRETARÍA (Pacientes, Citas, Sala de Espera, ARS y Cobros) -->
+          <!-- 1. SECRETARÍA / RECEPCIÓN: Pacientes, Citas, Sala de Espera, ARS y Cobros, Facturación e-CF -->
           <% if (['SECRETARIA', 'RECEPCION'].includes(usuario.rol)) { %>
             <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/pacientes') ? 'active fw-semibold' : '' %>" href="/pacientes">
-                <i class="bi bi-people me-1"></i> Pacientes
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/pacientes')) %>" href="/pacientes"><i class="bi bi-people"></i><span>Pacientes</span></a>
             </li>
             <li class="nav-item">
-              <a class="nav-link <%= ruta === '/citas' || ruta === '/citas/nueva' ? 'active fw-semibold' : '' %>" href="/citas">
-                <i class="bi bi-calendar2-check me-1"></i> Citas
-              </a>
+              <a class="nav-link <%= activo(ruta === '/citas' || ruta === '/citas/nueva') %>" href="/citas"><i class="bi bi-calendar2-check"></i><span>Citas</span></a>
             </li>
             <li class="nav-item">
-              <a class="nav-link position-relative <%= ruta.startsWith('/citas/sala-espera') ? 'active fw-semibold' : '' %>" href="/citas/sala-espera">
-                <i class="bi bi-bell-fill me-1 text-warning"></i> Sala de Espera
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/citas/sala-espera')) %>" href="/citas/sala-espera"><i class="bi bi-bell-fill text-warning"></i><span>Sala de Espera</span></a>
             </li>
             <li class="nav-item dropdown">
-              <a class="nav-link dropdown-toggle <%= ruta.startsWith('/ars') ? 'active fw-semibold' : '' %>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                <i class="bi bi-shield-check me-1"></i> ARS &amp; Cobros
-              </a>
+              <a class="nav-link dropdown-toggle <%= activo(ruta.startsWith('/ars')) %>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-shield-check"></i><span>ARS &amp; Cobros</span></a>
               <ul class="dropdown-menu shadow-sm">
-                <li><a class="dropdown-item <%= ruta.startsWith('/ars/cobrar') ? 'active fw-semibold text-success' : '' %>" href="/ars/cobrar"><i class="bi bi-cash-coin me-2 text-success"></i>Cobrar</a></li>
-                <li><a class="dropdown-item <%= (ruta === '/ars' || ruta === '/ars/nueva') ? 'active fw-semibold' : '' %>" href="/ars"><i class="bi bi-building-check me-2 text-teal"></i>Aseguradoras (ARS)</a></li>
-                <li><a class="dropdown-item <%= ruta.startsWith('/ars/calcular') ? 'active fw-semibold' : '' %>" href="/ars/calcular"><i class="bi bi-calculator me-2 text-success"></i>Calculadora de Copago</a></li>
-                <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item <%= ruta.startsWith('/ecf') ? 'active fw-semibold' : '' %>" href="/ecf"><i class="bi bi-receipt-cutoff me-2 text-primary"></i>Comprobantes Electrónicos (e-CF)</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/ars/cobrar') ? 'active' : '' %>" href="/ars/cobrar"><i class="bi bi-cash-coin text-success"></i>Cobrar</a></li>
+                <li><a class="dropdown-item <%= (ruta === '/ars' || ruta === '/ars/nueva') ? 'active' : '' %>" href="/ars"><i class="bi bi-building-check text-teal"></i>Aseguradoras (ARS)</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/ars/calcular') ? 'active' : '' %>" href="/ars/calcular"><i class="bi bi-calculator text-success"></i>Calculadora de Copago</a></li>
               </ul>
             </li>
             <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/ecf') ? 'active fw-semibold' : '' %>" href="/ecf">
-                <i class="bi bi-receipt-cutoff me-1"></i> Facturación e-CF
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/ecf')) %>" href="/ecf"><i class="bi bi-receipt-cutoff"></i><span>Facturación e-CF</span></a>
             </li>
           <% } %>
 
-          <!-- 2. MÓDULOS DE MÉDICO (Consultas, Historiales, Recetas y Sala de Espera; Facturación e-CF bloqueada) -->
+          <!-- 2. MÉDICO: Consultas, Historiales, Recetas y Sala de Espera -->
           <% if (usuario.rol === 'MEDICO') { %>
             <li class="nav-item">
-              <a class="nav-link <%= ruta === '/consultas' ? 'active fw-semibold' : '' %>" href="/consultas">
-                <i class="bi bi-clipboard2-pulse me-1"></i> Consultas
-              </a>
+              <a class="nav-link <%= activo(ruta === '/consultas') %>" href="/consultas"><i class="bi bi-clipboard2-pulse"></i><span>Consultas</span></a>
             </li>
             <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/consultas/historial') ? 'active fw-semibold' : '' %>" href="/consultas/historial">
-                <i class="bi bi-journal-medical me-1"></i> Historiales
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/consultas/historial')) %>" href="/consultas/historial"><i class="bi bi-journal-medical"></i><span>Historiales</span></a>
             </li>
             <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/consultas/recetas') ? 'active fw-semibold' : '' %>" href="/consultas/recetas">
-                <i class="bi bi-prescription me-1"></i> Recetas
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/consultas/recetas')) %>" href="/consultas/recetas"><i class="bi bi-prescription"></i><span>Recetas</span></a>
             </li>
             <li class="nav-item">
-              <a class="nav-link position-relative <%= ruta.startsWith('/citas/sala-espera') ? 'active fw-semibold' : '' %>" href="/citas/sala-espera">
-                <i class="bi bi-bell-fill me-1 text-warning"></i> Sala de Espera
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/citas/sala-espera')) %>" href="/citas/sala-espera"><i class="bi bi-bell-fill text-warning"></i><span>Sala de Espera</span></a>
             </li>
           <% } %>
 
-          <!-- 3. MÓDULOS DE FARMACIA (Recetas por Dispensar, Inventario y Asistente IA) -->
+          <!-- 3. FARMACIA: Dispensar, Inventario, Movimientos y Asistente IA -->
           <% if (usuario.rol === 'FARMACIA') { %>
             <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/farmacia/dispensar') ? 'active fw-semibold' : '' %>" href="/farmacia/dispensar">
-                <i class="bi bi-check2-circle me-1"></i> Dispensar Recetas
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/farmacia/dispensar')) %>" href="/farmacia/dispensar"><i class="bi bi-check2-circle"></i><span>Dispensar Recetas</span></a>
             </li>
             <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/farmacia/inventario') ? 'active fw-semibold' : '' %>" href="/farmacia/inventario">
-                <i class="bi bi-boxes me-1"></i> Inventario
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/farmacia/inventario')) %>" href="/farmacia/inventario"><i class="bi bi-boxes"></i><span>Inventario</span></a>
             </li>
             <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/farmacia/movimientos') ? 'active fw-semibold' : '' %>" href="/farmacia/movimientos">
-                <i class="bi bi-clock-history me-1"></i> Movimientos
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/farmacia/movimientos')) %>" href="/farmacia/movimientos"><i class="bi bi-clock-history"></i><span>Movimientos</span></a>
             </li>
             <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/farmacia/chat') ? 'active fw-semibold' : '' %>" href="/farmacia/chat">
-                <i class="bi bi-robot me-1 text-teal"></i> Asistente IA
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/farmacia/chat')) %>" href="/farmacia/chat"><i class="bi bi-robot"></i><span>Asistente IA</span></a>
             </li>
           <% } %>
 
-          <!-- 4. MÓDULOS DE ADMINISTRADOR (Usuarios, Tarifarios, Medicamentos, e-CF y Supervisión) -->
+          <!-- 4. ADMINISTRADOR: Administración ▾, Facturación e-CF, Supervisión ▾ -->
           <% if (usuario.rol === 'ADMINISTRADOR') { %>
-            <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/usuarios') ? 'active fw-semibold' : '' %>" href="/usuarios">
-                <i class="bi bi-person-gear me-1"></i> Usuarios
-              </a>
-            </li>
             <li class="nav-item dropdown">
-              <a class="nav-link dropdown-toggle <%= ruta.startsWith('/ars') ? 'active fw-semibold' : '' %>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                <i class="bi bi-shield-check me-1"></i> ARS &amp; Cobros
-              </a>
+              <a class="nav-link dropdown-toggle <%= activo(ruta.startsWith('/usuarios') || ruta.startsWith('/farmacia/inventario') || ruta.startsWith('/ars')) %>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-sliders"></i><span>Administración</span></a>
               <ul class="dropdown-menu shadow-sm">
-                <li><a class="dropdown-item <%= ruta.startsWith('/ars/cobrar') ? 'active fw-semibold text-success' : '' %>" href="/ars/cobrar"><i class="bi bi-cash-coin me-2 text-success"></i>Cobrar</a></li>
-                <li><a class="dropdown-item <%= (ruta === '/ars' || ruta === '/ars/nueva') ? 'active fw-semibold' : '' %>" href="/ars"><i class="bi bi-building-check me-2 text-teal"></i>Tarifarios ARS</a></li>
-                <li><a class="dropdown-item <%= ruta.startsWith('/ars/calcular') ? 'active fw-semibold' : '' %>" href="/ars/calcular"><i class="bi bi-calculator me-2 text-primary"></i>Calculadora de Copago</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/usuarios') ? 'active' : '' %>" href="/usuarios"><i class="bi bi-person-gear text-teal"></i>Usuarios</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/farmacia/inventario') ? 'active' : '' %>" href="/farmacia/inventario"><i class="bi bi-capsule text-teal"></i>Medicamentos</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><h6 class="dropdown-header"><i class="bi bi-shield-check"></i>ARS &amp; Cobros</h6></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/ars/cobrar') ? 'active' : '' %>" href="/ars/cobrar"><i class="bi bi-cash-coin text-success"></i>Cobrar</a></li>
+                <li><a class="dropdown-item <%= (ruta === '/ars' || ruta === '/ars/nueva') ? 'active' : '' %>" href="/ars"><i class="bi bi-building-check text-teal"></i>Tarifarios ARS</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/ars/calcular') ? 'active' : '' %>" href="/ars/calcular"><i class="bi bi-calculator text-primary"></i>Calculadora de Copago</a></li>
               </ul>
             </li>
             <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/ecf') ? 'active fw-semibold' : '' %>" href="/ecf">
-                <i class="bi bi-receipt-cutoff me-1"></i> Facturación e-CF
-              </a>
-            </li>
-            <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/farmacia/inventario') ? 'active fw-semibold' : '' %>" href="/farmacia/inventario">
-                <i class="bi bi-capsule me-1"></i> Medicamentos
-              </a>
+              <a class="nav-link <%= activo(ruta.startsWith('/ecf')) %>" href="/ecf"><i class="bi bi-receipt-cutoff"></i><span>Facturación e-CF</span></a>
             </li>
             <li class="nav-item dropdown">
-              <a class="nav-link dropdown-toggle <%= (ruta.startsWith('/pacientes') || ruta.startsWith('/citas') || ruta.startsWith('/consultas')) ? 'active fw-semibold' : '' %>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                <i class="bi bi-eye me-1"></i> Supervisión
-              </a>
+              <a class="nav-link dropdown-toggle <%= activo(ruta.startsWith('/pacientes') || ruta.startsWith('/citas') || ruta.startsWith('/consultas') || ruta.startsWith('/farmacia/dispensar') || ruta.startsWith('/farmacia/chat')) %>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-eye"></i><span>Supervisión</span></a>
               <ul class="dropdown-menu shadow-sm">
-                <li><a class="dropdown-item" href="/pacientes"><i class="bi bi-people me-2 text-teal"></i>Directorio de Pacientes</a></li>
-                <li><a class="dropdown-item" href="/citas"><i class="bi bi-calendar2-check me-2 text-primary"></i>Agenda de Citas</a></li>
-                <li><a class="dropdown-item" href="/consultas"><i class="bi bi-clipboard2-pulse me-2 text-success"></i>Consultas Médicas</a></li>
-                <li><a class="dropdown-item" href="/ecf"><i class="bi bi-receipt-cutoff me-2 text-teal"></i>Comprobantes Electrónicos (e-CF)</a></li>
-                <li><a class="dropdown-item" href="/farmacia/dispensar"><i class="bi bi-prescription me-2 text-info"></i>Dispensación Farmacia</a></li>
-                <li><a class="dropdown-item <%= ruta.startsWith('/farmacia/chat') ? 'active fw-semibold' : '' %>" href="/farmacia/chat"><i class="bi bi-robot me-2 text-teal"></i>Asistente IA Farmacia</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/pacientes') ? 'active' : '' %>" href="/pacientes"><i class="bi bi-people text-teal"></i>Directorio de Pacientes</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/citas') ? 'active' : '' %>" href="/citas"><i class="bi bi-calendar2-check text-primary"></i>Agenda de Citas</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/consultas') ? 'active' : '' %>" href="/consultas"><i class="bi bi-clipboard2-pulse text-success"></i>Consultas Médicas</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/farmacia/dispensar') ? 'active' : '' %>" href="/farmacia/dispensar"><i class="bi bi-prescription text-info"></i>Dispensación Farmacia</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/farmacia/chat') ? 'active' : '' %>" href="/farmacia/chat"><i class="bi bi-robot text-teal"></i>Asistente IA Farmacia</a></li>
               </ul>
             </li>
           <% } %>
 
           <!-- 5. REPORTES (Todos los roles; cada uno ve los reportes de sus módulos) -->
           <li class="nav-item">
-            <a class="nav-link <%= ruta.startsWith('/reportes') ? 'active fw-semibold' : '' %>" href="/reportes">
-              <i class="bi bi-file-earmark-bar-graph me-1"></i> Reportes
-            </a>
+            <a class="nav-link <%= activo(ruta.startsWith('/reportes')) %>" href="/reportes"><i class="bi bi-file-earmark-bar-graph"></i><span>Reportes</span></a>
           </li>
 
-          <!-- 6. TRAZABILIDAD (solo Administrador) -->
+          <!-- 6. SEGURIDAD ▾ (solo Administrador): Trazabilidad y Respaldo -->
           <% if (usuario.rol === 'ADMINISTRADOR') { %>
-            <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/auditoria') ? 'active fw-semibold' : '' %>" href="/auditoria">
-                <i class="bi bi-fingerprint me-1"></i> Trazabilidad
-              </a>
-            </li>
-            <li class="nav-item">
-              <a class="nav-link <%= ruta.startsWith('/respaldos') ? 'active fw-semibold' : '' %>" href="/respaldos">
-                <i class="bi bi-database-down me-1"></i> Respaldo
-              </a>
+            <li class="nav-item dropdown">
+              <a class="nav-link dropdown-toggle <%= activo(ruta.startsWith('/auditoria') || ruta.startsWith('/respaldos')) %>" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-shield-lock"></i><span>Seguridad</span></a>
+              <ul class="dropdown-menu shadow-sm">
+                <li><a class="dropdown-item <%= ruta.startsWith('/auditoria') ? 'active' : '' %>" href="/auditoria"><i class="bi bi-fingerprint text-teal"></i>Trazabilidad</a></li>
+                <li><a class="dropdown-item <%= ruta.startsWith('/respaldos') ? 'active' : '' %>" href="/respaldos"><i class="bi bi-database-down text-teal"></i>Respaldo</a></li>
+              </ul>
             </li>
           <% } %>
-
         </ul>
 
-        <!-- Perfil del Usuario Conectado y Botón Cerrar Sesión -->
-        <div class="d-flex align-items-center gap-3 mt-3 mt-lg-0 pt-2 pt-lg-0 border-top border-lg-0 border-white-50">
-          <div class="d-flex flex-column text-end text-white lh-1">
-            <span class="fw-bold fs-7"><%= usuario.nombre %></span>
-            <small class="fs-8 text-teal-light">
-              <span class="badge <%= usuario.rol === 'ADMINISTRADOR' ? 'bg-dark' : (usuario.rol === 'MEDICO' ? 'bg-success' : (['SECRETARIA', 'RECEPCION'].includes(usuario.rol) ? 'bg-primary' : 'bg-warning text-dark')) %>">
-                <%= usuario.rol %>
-              </span>
-            </small>
+        <!-- Usuario conectado: nombre, rol, Seguridad de la cuenta y Cerrar sesión (una sola fila) -->
+        <div class="nav-usuario">
+          <div class="nav-usuario-datos" title="<%= usuario.nombre %>">
+            <i class="bi bi-person-circle"></i>
+            <span class="nav-usuario-texto-datos">
+              <span class="nav-usuario-nombre"><%= nombreCorto %></span>
+              <span class="badge <%= ROL_CLASE[usuario.rol] || 'bg-secondary' %>"><%= ROL_TEXTO[usuario.rol] || usuario.rol %></span>
+            </span>
           </div>
-          <a href="/cuenta/seguridad" class="btn btn-sm <%= ruta.startsWith('/cuenta') ? 'btn-light' : 'btn-outline-light' %> d-flex align-items-center gap-1" title="Seguridad de la cuenta y verificación en 2 pasos">
-            <i class="bi bi-shield-lock"></i><span class="d-lg-none d-xl-inline">Seguridad</span>
+          <a href="/cuenta/seguridad" class="btn btn-sm <%= ruta.startsWith('/cuenta') ? 'btn-light' : 'btn-outline-light' %> nav-usuario-btn" title="Seguridad de la cuenta y verificación en 2 pasos">
+            <i class="bi bi-person-lock"></i><span class="nav-usuario-texto">Mi seguridad</span>
           </a>
-          <form action="/logout" method="POST" class="d-inline mb-0">
+          <form action="/logout" method="POST" class="mb-0">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <button type="submit" class="btn btn-sm btn-outline-light d-flex align-items-center gap-1" title="Cerrar sesión">
-              <i class="bi bi-box-arrow-right"></i>
-              <span class="d-lg-none ms-1">Salir</span>
+            <button type="submit" class="btn btn-sm btn-outline-light nav-usuario-btn" title="Cerrar sesión">
+              <i class="bi bi-box-arrow-right"></i><span class="nav-usuario-texto">Salir</span>
             </button>
           </form>
         </div>
-
       </div>
     <% } else { %>
       <!-- Si no ha iniciado sesión -->

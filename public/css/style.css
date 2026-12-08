@@ -108,6 +108,86 @@ footer {
   flex-shrink: 0;
 }
 
+/* ==========================================================================
+   Barra de navegación superior: todos los elementos con el mismo formato
+   (ícono a la izquierda + texto en una sola línea, centrados y a la misma altura)
+   ========================================================================== */
+.barra-principal { --nav-alto: 40px; }
+.barra-principal .navbar-brand { flex-shrink: 0; }
+
+.nav-principal { gap: 0.125rem; }
+.nav-principal .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: var(--nav-alto);
+  padding: 0 0.6rem !important;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.85);
+}
+.nav-principal .nav-link > i { font-size: 1rem; line-height: 1; flex-shrink: 0; }
+.nav-principal .nav-link:hover,
+.nav-principal .nav-link:focus-visible { color: #fff; background-color: rgba(255, 255, 255, 0.12); }
+.nav-principal .nav-link.active,
+.nav-principal .nav-link.show { color: #fff; font-weight: 600; background-color: rgba(255, 255, 255, 0.18); }
+.nav-principal .dropdown-toggle::after { margin-left: 0.15rem; vertical-align: middle; }
+
+/* Menús desplegables con el mismo formato */
+.nav-principal .dropdown-menu { font-size: 0.875rem; min-width: 14rem; border: 0; border-radius: 10px; padding: 0.4rem; }
+.nav-principal .dropdown-item,
+.nav-principal .dropdown-header { display: flex; align-items: center; gap: 0.55rem; white-space: nowrap; border-radius: 6px; }
+.nav-principal .dropdown-item { padding: 0.45rem 0.75rem; }
+.nav-principal .dropdown-item.active { background-color: var(--color-teal); color: #fff; font-weight: 600; }
+.nav-principal .dropdown-item.active i { color: #fff !important; }
+.nav-principal .dropdown-header { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+
+/* Usuario conectado: una sola fila a la derecha (nombre con su rol debajo, Mi seguridad, Salir) */
+.nav-usuario { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
+.nav-usuario-datos { display: flex; align-items: center; gap: 0.5rem; color: #fff; white-space: nowrap; min-width: 0; }
+.nav-usuario-datos > i { font-size: 1.5rem; line-height: 1; opacity: 0.9; }
+.nav-usuario-texto-datos { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; line-height: 1.1; min-width: 0; }
+.nav-usuario-nombre { font-size: 0.85rem; font-weight: 600; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
+.nav-usuario-datos .badge { font-size: 0.66rem; font-weight: 600; letter-spacing: 0.02em; padding: 0.22em 0.5em; }
+.nav-usuario-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; height: 34px; padding: 0 0.65rem; white-space: nowrap; font-size: 0.82rem; }
+.nav-usuario-btn > i { font-size: 1rem; line-height: 1; }
+
+/* Barra en una sola fila desde 1280 px (laptop); por debajo, menú ☰ */
+@media (min-width: 1280px) {
+  .barra-principal { flex-wrap: nowrap; justify-content: flex-start; }
+  .barra-principal > .container-fluid { flex-wrap: nowrap; }
+  .barra-principal .navbar-toggler { display: none; }
+  .barra-principal .navbar-collapse { display: flex !important; flex-basis: auto; flex-grow: 1; align-items: center; }
+  .barra-principal .navbar-nav { flex-direction: row; }
+  .barra-principal .navbar-nav .dropdown-menu { position: absolute; }
+  .barra-principal .navbar-brand { margin-right: 0.75rem; }
+  .nav-usuario { margin-left: 0.75rem; }
+}
+/* Laptop (1280–1535 px): los botones de la derecha muestran solo el ícono (con título al pasar el mouse) */
+@media (min-width: 1280px) and (max-width: 1535.98px) {
+  .nav-usuario-texto { display: none; }
+  .nav-usuario-btn { width: 34px; padding: 0; }
+}
+@media (min-width: 1280px) and (max-width: 1439.98px) {
+  .brand-subtitulo { display: none; }
+  .nav-principal .nav-link { padding: 0 0.5rem !important; }
+  .nav-usuario-nombre { max-width: 12rem; }
+}
+
+/* Menú ☰ (pantallas < 1280 px): elementos apilados con el mismo formato */
+@media (max-width: 1279.98px) {
+  .nav-principal { padding-top: 0.5rem; }
+  .nav-principal .nav-link { height: 44px; }
+  .nav-principal .dropdown-menu { background-color: rgba(255, 255, 255, 0.97); margin: 0.15rem 0 0.4rem; }
+  .nav-usuario { flex-wrap: wrap; margin: 0.6rem 0 0.4rem; padding-top: 0.75rem; border-top: 1px solid rgba(255, 255, 255, 0.25); }
+  .nav-usuario-datos { flex: 1 1 100%; margin-bottom: 0.35rem; }
+  .nav-usuario-nombre { max-width: none; }
+  .barra-principal.sticky-top { position: static !important; }
+}
+
 /* Tarjetas y Estadísticas */
 .card-stat {
   border-radius: 12px;
