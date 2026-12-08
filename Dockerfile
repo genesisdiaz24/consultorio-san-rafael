@@ -1,5 +1,6 @@
 # Imagen de producción del Consultorio Médico San Rafael para Google Cloud Run
-FROM node:24-alpine
+# Alpine 3.22 fijo: trae postgresql16-client en el repositorio principal (en 3.23 pasó a "community")
+FROM node:24-alpine3.22
 
 ENV NODE_ENV=production \
     PORT=8080
