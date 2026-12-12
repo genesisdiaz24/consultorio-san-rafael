@@ -211,12 +211,15 @@ const SINTOMAS = {
   estomago: {
     titulo: 'Dolor de estómago / barriga',
     detectar: /(?!)/, // se activa por PATRON_BARRIGA + PATRON_DOLOR
-    opciones: ['butilhioscina', 'pinaverio', 'trimebutina', 'acetaminofen', 'metamizol'],
+    // Solo medicamentos para el estómago: un analgésico (acetaminofén, metamizol) no trata la causa
+    // y puede ocultar un cuadro serio, así que no se sugiere para dolor de estómago.
+    opciones: ['butilhioscina', 'antiacido', 'omeprazol', 'famotidina', 'simeticona', 'pinaverio', 'trimebutina'],
+    consejos: 'Comidas ligeras y en poca cantidad, buena hidratación; evitar picante, grasa, café, alcohol y bebidas gaseosas mientras dure la molestia.',
   },
   colico: {
     titulo: 'Dolor de barriga tipo cólico / retortijones',
     detectar: /\b(colico|colicos|retortijon|retortijones|espasmo|espasmos|calambre(s)? (en|de) (la )?(barriga|estomago|abdomen)|dolor menstrual|colitis)\b/,
-    opciones: ['butilhioscina', 'pinaverio', 'trimebutina', 'acetaminofen'],
+    opciones: ['butilhioscina', 'pinaverio', 'trimebutina'],
     consejos: 'Comidas ligeras, buena hidratación y calor local (bolsa tibia) sobre el abdomen.',
   },
   acidez: {
@@ -249,11 +252,48 @@ const ALARMA_ABDOMEN =
 // DETECCIÓN
 // ============================================================================
 
+// Distancia de edición (Levenshtein) entre dos palabras
+function distanciaEdicion(a, b) {
+  const fila = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diagonal = fila[0];
+    fila[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const arriba = fila[j];
+      fila[j] = Math.min(fila[j] + 1, fila[j - 1] + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diagonal = arriba;
+    }
+  }
+  return fila[b.length];
+}
+
+// Errores tolerados según el largo del nombre: nombres cortos no se corrigen (evita falsos positivos)
+function erroresPermitidos(largo) {
+  if (largo >= 8) return 2;
+  if (largo >= 6) return 1;
+  return 0;
+}
+
 function detectarMedicamento(t) {
+  // 1. Coincidencia exacta
   for (const [clave, med] of Object.entries(MEDICAMENTOS)) {
     if (med.detectar.some((d) => t.includes(d))) return clave;
   }
-  return null;
+  // 2. Nombre mal escrito ("aceptaminofen", "ibuprofen", "omeprasol"): palabra parecida a un nombre de una sola palabra
+  const palabras = t.split(/[^a-z0-9]+/).filter((p) => p.length >= 5);
+  let mejor = null;
+  for (const [clave, med] of Object.entries(MEDICAMENTOS)) {
+    for (const nombre of med.detectar) {
+      if (nombre.includes(' ') || nombre.includes('-')) continue;
+      const maximo = erroresPermitidos(nombre.length);
+      if (maximo === 0) continue;
+      for (const palabra of palabras) {
+        const d = distanciaEdicion(palabra, nombre);
+        if (d <= maximo && (!mejor || d < mejor.d)) mejor = { clave, d };
+      }
+    }
+  }
+  return mejor ? mejor.clave : null;
 }
 
 function detectarSintomas(t) {
@@ -279,7 +319,7 @@ function detectarRecetaObligatoria(t) {
 }
 
 const PATRON_SUSTITUCION =
-  /\b(no hay|no tenemos|no tienen|no queda|no quedan|se acabo|se termino|agotad[oa]|sin existencia|falta|faltan|sustitut[oa]|sustituir|reemplaz\w*|alternativa\w*|en vez de|en lugar de|equivalente|parecido|similar|igual a|otra opcion|otro medicamento|que haga lo mismo|misma funcion)\b/;
+  /\b(no hay|no tenemos|no tienen|no queda|no quedan|se acabo|se termino|agotad[oa]|sin existencia|falta|faltan|sustitut[oa]|sustituir|reemplaz\w*|alternativa\w*|en vez de|en lugar de|equivalente|parecido|similar|igual a|otra opcion|otra cosa|otro medicamento|que mas (tienes|tienen|tenemos|hay)|que haga lo mismo|misma funcion)\b/;
 
 /**
  * Devuelve la intención de orientación si aplica, o null para que el chat siga su flujo normal.
@@ -384,7 +424,7 @@ async function responderSintoma({ sintomas, barrigaGeneral }) {
     const { enCatalogo, fueraCatalogo } = separarOpciones(s.opciones, inv);
     msg += `💊 **${s.titulo} — opciones de venta libre en nuestro catálogo:**\n\n`;
     if (enCatalogo.length === 0) {
-      msg += 'Ninguna opción de venta libre para este síntoma está en nuestro catálogo.\n\n';
+      msg += 'Ninguna opción de venta libre para este síntoma está en nuestro catálogo; recomendar adquirirla en una farmacia externa.\n\n';
     }
     enCatalogo.forEach((clave, i) => {
       msg += bloqueMedicamento(clave, inv, i + 1) + '\n';
@@ -407,9 +447,15 @@ async function responderSintoma({ sintomas, barrigaGeneral }) {
   if (sintomas.includes('cabeza')) {
     msg += `🚨 **Acudir a emergencias si:** ${SINTOMAS.cabeza.alarma}\n`;
   }
+  if (barrigaGeneral) {
+    msg +=
+      '❓ **Para afinar la recomendación, pregunte cómo es el dolor:** ¿tipo **cólico o retortijones**? ¿**ardor o acidez**? ' +
+      '¿**gases o hinchazón**? ¿hay **diarrea**? Escríbame el tipo (por ejemplo: "retortijones" o "acidez") y le doy las opciones exactas.\n\n';
+  }
   if (barrigaGeneral || sintomas.some((k) => k !== 'cabeza')) {
     msg +=
-      '⚠️ En dolor de barriga **evitar ibuprofeno, naproxeno y aspirina** (irritan el estómago); si se necesita un analgésico, preferir Acetaminofén.\n\n' +
+      '⚠️ En dolor de estómago **no se recomiendan analgésicos como primera opción** (pueden ocultar un problema serio) ' +
+      'y hay que **evitar ibuprofeno, naproxeno y aspirina**, que irritan el estómago.\n\n' +
       `🚨 **Acudir a emergencias si:** ${ALARMA_ABDOMEN}\n`;
   }
 
